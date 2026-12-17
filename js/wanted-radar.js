@@ -39,21 +39,26 @@ return`<div class="wanted-card frame-${fk}"><div class="wanted-head">${mt.h}</di
 }).join("");
 }
 export class RadarRenderer{
-constructor(cv,ic,lb){this.cv=cv;this.ctx=cv?cv.getContext("2d"):null;this.ic=ic;this.lb=lb;this.skin="ecg_fire";this.tgs=[];this.raf=0;}
+constructor(cv,ic,lb){this.cv=cv;this.ctx=cv?cv.getContext("2d"):null;this.ic=ic;this.lb=lb;this.skin="ecg_fire";this.tgs=[];this.detR=60;this.raf=0;}
 setSkin(k,av){
 this.skin=SM[k]?k:"ecg_fire";
 if(this.ic)this.ic.src=av||DEFAULT_AVATAR;
-if(this.lb)this.lb.textContent=`${SM[this.skin].l}｜外:同階/内:別階`;
+if(this.lb)this.lb.textContent=`${this.detR}m以内で反応｜外:同階/内:別階`;
 }
 updateTargets(sk,hiders,maxR=150){
+const detR=Math.max(40,Math.min(65,Math.round(Number(maxR||150)*0.42)));
+this.detR=detR;
+if(this.lb)this.lb.textContent=`${detR}m以内で反応｜外:同階/内:別階`;
 if(!sk||sk.lat==null){this.tgs=[];return;}
 const sf=Number(sk.floor||0),ls=[];
 for(const h of hiders){
 if(!h||h.caughtAt||h.lat==null)continue;
-const d=calcDistanceM(sk.lat,sk.lng,h.lat,h.lng),br=calcBearingDeg(sk.lat,sk.lng,h.lat,h.lng);
+const d=calcDistanceM(sk.lat,sk.lng,h.lat,h.lng);
+if(d>detR)continue;
+const br=calcBearingDeg(sk.lat,sk.lng,h.lat,h.lng);
 const rel=(br-Number(sk.heading||0)+360)%360,alt=Number(h.floor||0)!==sf;
-if(alt&&d<80)trackAltFloorHit();
-ls.push({d,rad:(rel-90)*Math.PI/180,alt,maxR:Math.max(80,maxR)});
+if(alt)trackAltFloorHit();
+ls.push({d,rad:(rel-90)*Math.PI/180,alt,detR});
 }
 this.tgs=ls;
 }
@@ -64,19 +69,24 @@ const ctx=this.ctx,w=this.cv.width,h=this.cv.height,cx=w/2,cy=h/2,bR=54,sk=SM[th
 ctx.clearRect(0,0,w,h);
 ctx.fillStyle="rgba(9,13,22,.72)";ctx.beginPath();ctx.arc(cx,cy,84,0,Math.PI*2);ctx.fill();
 ctx.strokeStyle="rgba(148,163,184,.28)";ctx.lineWidth=1;ctx.beginPath();ctx.arc(cx,cy,bR,0,Math.PI*2);ctx.stroke();
+if(!this.tgs.length){
+ctx.strokeStyle="rgba(148,163,184,.42)";ctx.lineWidth=1.8;
+ctx.beginPath();ctx.arc(cx,cy,bR,0,Math.PI*2);ctx.stroke();
+return;
+}
 let col=sk.f,mr=1;
-for(const g of this.tgs)mr=Math.min(mr,g.d/g.maxR);
-if(mr<0.25)col=sk.n;else if(mr<0.55)col=sk.m;else if(!this.tgs.length)col=sk.b;
-ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();
+for(const g of this.tgs)mr=Math.min(mr,g.d/g.detR);
+if(mr<0.42)col=sk.n;else if(mr<0.72)col=sk.m;
+ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();
 for(let i=0;i<=144;i++){
 const a=(i/144)*Math.PI*2-Math.PI;
-let off=Math.sin(a*8+sec*3)*1.1;
+let off=0;
 for(const g of this.tgs){
 let da=Math.abs(a-Math.atan2(Math.sin(g.rad),Math.cos(g.rad)));
 if(da>Math.PI)da=Math.PI*2-da;
 if(da<0.42){
-const env=Math.cos((da/0.42)*(Math.PI/2))**2,px=Math.max(0.15,1-Math.min(g.d,g.maxR)/g.maxR);
-const amp=(5+px*23)*env*Math.abs(Math.sin(da*(14+px*16)-sec*(6+px*12)));
+const env=Math.cos((da/0.42)*(Math.PI/2))**2,px=Math.max(0.05,1-g.d/g.detR);
+const amp=(3+px*25)*env*Math.abs(Math.sin(da*(14+px*16)-sec*(5+px*13)));
 off+=g.alt?-amp:amp;
 }
 }
