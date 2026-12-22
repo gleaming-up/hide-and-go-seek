@@ -1,98 +1,235 @@
-import{GAME_RULES,DEFAULT_AVATAR,calcDistanceM,calcBearingDeg}from"./config.js";
-import{trackAltFloorHit}from"./telemetry.js";
-const FM={pirate:{h:"WANTED",s:"DEAD OR ALIVE"},jp_police:{h:"指名手配",s:"接近タップで確保"},western:{h:"REWARD",s:"OUTLAW HIDER"},cyber:{h:"TARGET_LOCK",s:"SCANNING"}};
-const SM={ecg_fire:{l:"心電炎波",b:"#38bdf8",n:"#ef4444",m:"#f59e0b",f:"#22c55e"},sonar:{l:"深海ソナー",b:"#22d3ee",n:"#f43f5e",m:"#fde047",f:"#34d399"},magic:{l:"異界魔導陣",b:"#c084fc",n:"#fb7185",m:"#facc15",f:"#60a5fa"},cyber_wave:{l:"電脳パルス",b:"#38bdf8",n:"#ff2e63",m:"#08d9d6",f:"#a8ff78"}};
-export function compressAvatarFile(file){
-return new Promise((res,rej)=>{
-if(!file)return rej(new Error("未選択"));
-const rd=new FileReader();
-rd.onerror=()=>rej(new Error("読込失敗"));
-rd.onload=()=>{
-const im=new Image();
-im.onerror=()=>rej(new Error("変換失敗"));
-im.onload=()=>{
-const sz=GAME_RULES.AVATAR_SIZE||320,cv=document.createElement("canvas");
-cv.width=cv.height=sz;
-const sd=Math.min(im.width,im.height);
-cv.getContext("2d").drawImage(im,(im.width-sd)/2,(im.height-sd)/2,sd,sd,0,0,sz,sz);
-res(cv.toDataURL("image/jpeg",GAME_RULES.AVATAR_QUALITY||0.8));
+import { distMeters, latLngToXY } from './wall-projector.js';
+import { playPopSfx } from './ui-assets.js';
+export const FRAME_SKINS = ['wanted', 'pirate', 'neon', 'comic'];
+export function pickRandomFrameSkin() {
+return FRAME_SKINS[Math.floor(Math.random() * FRAME_SKINS.length)];
+}
+export function makeDefaultAvatarSvg(name = 'PLAYER') {
+const ch = Array.from(String(name || 'P').trim())[0] || 'P';
+const safe = ch.replace(/[<>&'"]/g, '');
+const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><rect width='120' height='120' rx='18' fill='#14192d'/><circle cx='60' cy='60' r='48' fill='#ff1744' stroke='#ffe600' stroke-width='5'/><text x='60' y='76' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='46' fill='#fff'>${safe}</text></svg>`;
+return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+export function compressPhotoFile(file, maxSide = 320) {
+return new Promise((resolve, reject) => {
+if (!file) return reject(new Error('ファイルが選択されていません'));
+const reader = new FileReader();
+reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+reader.onload = () => {
+const img = new Image();
+img.onerror = () => reject(new Error('非対応の画像形式です'));
+img.onload = () => {
+const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+const w = Math.max(16, Math.round(img.width * scale));
+const h = Math.max(16, Math.round(img.height * scale));
+const cv = document.createElement('canvas');
+cv.width = w; cv.height = h;
+const ctx = cv.getContext('2d');
+ctx.fillStyle = '#1e293b';
+ctx.fillRect(0, 0, w, h);
+ctx.drawImage(img, 0, 0, w, h);
+let q = 0.76;
+let out = cv.toDataURL('image/jpeg', q);
+while (out.length > 62000 && q > 0.32) {
+q -= 0.1;
+out = cv.toDataURL('image/jpeg', q);
+}
+if (out.length > 65000) {
+cv.width = 220; cv.height = Math.max(16, Math.round(h * (220 / w)));
+cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+out = cv.toDataURL('image/jpeg', 0.55);
+}
+resolve(out);
 };
-im.src=rd.result;
+img.src = String(reader.result || '');
 };
-rd.readAsDataURL(file);
+reader.readAsDataURL(file);
 });
 }
-export function pickRandomWantedFrames(pls){
-const fs=GAME_RULES.WANTED_FRAMES,mp={};
-Object.keys(pls||{}).forEach((u,i)=>{mp[u]=fs[(i+Math.floor(Math.random()*fs.length))%fs.length];});
-return mp;
-}
-export function renderWantedGrid(el,pls,seekerUid,fmap={}){
-if(!el)return;
-const hd=Object.values(pls||{}).filter(p=>p.uid!==seekerUid);
-if(!hd.length){el.innerHTML="<p>ターゲット待機中...</p>";return;}
-el.innerHTML=hd.map(p=>{
-const fk=fmap[p.uid]||p.wantedFrame||"pirate",mt=FM[fk]||FM.pirate;
-const nm=String(p.name||"名無し").replace(/[<>&"']/g,""),src=p.avatar||DEFAULT_AVATAR;
-const cg=p.caughtAt?`<div class="stamp-caught">確保済!</div>`:"";
-return`<div class="wanted-card frame-${fk}"><div class="wanted-head">${mt.h}</div><img src="${src}" alt="${nm}"><div class="wanted-name">${nm}</div><div class="wanted-sub">${mt.s}</div>${cg}</div>`;
-}).join("");
-}
-export class RadarRenderer{
-constructor(cv,ic,lb){this.cv=cv;this.ctx=cv?cv.getContext("2d"):null;this.ic=ic;this.lb=lb;this.skin="ecg_fire";this.tgs=[];this.detR=60;this.raf=0;}
-setSkin(k,av){
-this.skin=SM[k]?k:"ecg_fire";
-if(this.ic)this.ic.src=av||DEFAULT_AVATAR;
-if(this.lb)this.lb.textContent=`${this.detR}m以内で反応｜外:同階/内:別階`;
-}
-updateTargets(sk,hiders,maxR=150){
-const detR=Math.max(40,Math.min(65,Math.round(Number(maxR||150)*0.42)));
-this.detR=detR;
-if(this.lb)this.lb.textContent=`${detR}m以内で反応｜外:同階/内:別階`;
-if(!sk||sk.lat==null){this.tgs=[];return;}
-const sf=Number(sk.floor||0),ls=[];
-for(const h of hiders){
-if(!h||h.caughtAt||h.lat==null)continue;
-const d=calcDistanceM(sk.lat,sk.lng,h.lat,h.lng);
-if(d>detR)continue;
-const br=calcBearingDeg(sk.lat,sk.lng,h.lat,h.lng);
-const rel=(br-Number(sk.heading||0)+360)%360,alt=Number(h.floor||0)!==sf;
-if(alt)trackAltFloorHit();
-ls.push({d,rad:(rel-90)*Math.PI/180,alt,detR});
-}
-this.tgs=ls;
-}
-start(){if(this.raf||!this.ctx)return;const lp=t=>{this.draw(t*0.001);this.raf=requestAnimationFrame(lp);};this.raf=requestAnimationFrame(lp);}
-stop(){if(this.raf){cancelAnimationFrame(this.raf);this.raf=0;}}
-draw(sec){
-const ctx=this.ctx,w=this.cv.width,h=this.cv.height,cx=w/2,cy=h/2,bR=54,sk=SM[this.skin]||SM.ecg_fire;
-ctx.clearRect(0,0,w,h);
-ctx.fillStyle="rgba(9,13,22,.72)";ctx.beginPath();ctx.arc(cx,cy,84,0,Math.PI*2);ctx.fill();
-ctx.strokeStyle="rgba(148,163,184,.28)";ctx.lineWidth=1;ctx.beginPath();ctx.arc(cx,cy,bR,0,Math.PI*2);ctx.stroke();
-if(!this.tgs.length){
-ctx.strokeStyle="rgba(148,163,184,.42)";ctx.lineWidth=1.8;
-ctx.beginPath();ctx.arc(cx,cy,bR,0,Math.PI*2);ctx.stroke();
+const SKIN_TITLES = {
+wanted: 'WANTED',
+pirate: 'DEAD OR ALIVE',
+neon: 'TARGET LOCK',
+comic: 'CATCH ME!!'
+};
+export function renderWantedCards(containerEl, playersObj = {}, oniUid = '') {
+if (!containerEl) return;
+containerEl.innerHTML = '';
+const list = Object.values(playersObj).filter(p => p && p.uid && p.uid !== oniUid);
+if (!list.length) {
+const empty = document.createElement('div');
+empty.className = 'tiny-msg';
+empty.textContent = 'ターゲット待機中...';
+containerEl.appendChild(empty);
 return;
 }
-let col=sk.f,mr=1;
-for(const g of this.tgs)mr=Math.min(mr,g.d/g.detR);
-if(mr<0.42)col=sk.n;else if(mr<0.72)col=sk.m;
-ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();
-for(let i=0;i<=144;i++){
-const a=(i/144)*Math.PI*2-Math.PI;
-let off=0;
-for(const g of this.tgs){
-let da=Math.abs(a-Math.atan2(Math.sin(g.rad),Math.cos(g.rad)));
-if(da>Math.PI)da=Math.PI*2-da;
-if(da<0.42){
-const env=Math.cos((da/0.42)*(Math.PI/2))**2,px=Math.max(0.05,1-g.d/g.detR);
-const amp=(3+px*25)*env*Math.abs(Math.sin(da*(14+px*16)-sec*(5+px*13)));
-off+=g.alt?-amp:amp;
+for (const p of list) {
+const card = document.createElement('div');
+const isOut = Boolean(p.caught || p.state === 'caught' || p.state === 'caged');
+card.className = 'wanted-card' + (isOut ? ' caught' : '');
+const badge = document.createElement('div');
+badge.style.cssText = 'font:900 9px sans-serif;background:#111;color:#ffe600;padding:2px 4px;border-radius:4px;margin-bottom:4px';
+badge.textContent = isOut ? 'CAUGHT!!' : (SKIN_TITLES[p.frameSkin] || 'WANTED');
+const im = document.createElement('img');
+im.src = (p.photo && (p.photo.startsWith('data:image/jpeg;base64,') || p.photo.startsWith('data:image/svg+xml')))
+? p.photo : makeDefaultAvatarSvg(p.name);
+im.alt = p.name || 'player';
+const nm = document.createElement('div');
+nm.className = 'w-name';
+nm.textContent = p.name || '名無し';
+card.append(badge, im, nm);
+containerEl.appendChild(card);
 }
 }
-const r=Math.max(23,Math.min(83,bR+off)),x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;
-if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+export class SonarRadar {
+constructor(canvasEl, captionEl) {
+this.cv = canvasEl;
+this.cap = captionEl;
+this.ctx = canvasEl ? canvasEl.getContext('2d') : null;
+this.state = null;
+this.rafId = 0;
+this.lastPulseAt = 0;
+this.snapshot = [];
+this.heartbeatMode = false;
+this.nearestDist = 999;
+this.PULSE_MS = 3500;
 }
-ctx.closePath();ctx.stroke();
+update(data) {
+this.state = data;
+}
+start() {
+if (this.rafId) return;
+this.lastPulseAt = 0;
+const loop = (now) => {
+this.draw(now);
+this.rafId = requestAnimationFrame(loop);
+};
+this.rafId = requestAnimationFrame(loop);
+}
+stop() {
+if (this.rafId) cancelAnimationFrame(this.rafId);
+this.rafId = 0;
+}
+capturePulse(now) {
+this.lastPulseAt = now;
+this.snapshot = [];
+this.heartbeatMode = false;
+this.nearestDist = 999;
+const st = this.state;
+if (!st || !st.viewer || typeof st.viewer.lat !== 'number') return;
+const v = st.viewer;
+const detectRange = Math.max(42, Math.min(72, Number(st.radius || 150) * 0.44));
+const realTargets = (st.targets || []).filter(t => t && !t.caught && t.state !== 'caught' && t.state !== 'caged');
+for (const t of realTargets) {
+const tLat = t.wallLat ?? t.hideLat ?? t.lat;
+const tLng = t.wallLng ?? t.hideLng ?? t.lng;
+if (typeof tLat !== 'number' || typeof tLng !== 'number') continue;
+const d = distMeters(v.lat, v.lng, tLat, tLng);
+if (d < this.nearestDist) this.nearestDist = d;
+if (d <= detectRange) {
+const xy = latLngToXY(tLat, tLng, v.lat, v.lng);
+const worldBearing = (Math.atan2(xy.x, xy.y) * 180 / Math.PI + 360) % 360;
+const diffAlt = Math.abs(Number(t.wallUpM || 0)) > 3.6;
+this.snapshot.push({ worldBearing, dist: d, detectRange, inward: diffAlt, isDecoy: false });
+}
+}
+const nowEpoch = Date.now();
+for (const dc of Object.values(st.decoys || {})) {
+if (!dc || Number(dc.expiresAt || 0) < nowEpoch || typeof dc.lat !== 'number') continue;
+const d = distMeters(v.lat, v.lng, dc.lat, dc.lng);
+const effD = Math.min(d, detectRange * 0.72);
+const xy = latLngToXY(dc.lat, dc.lng, v.lat, v.lng);
+const worldBearing = (Math.atan2(xy.x, xy.y) * 180 / Math.PI + 360) % 360;
+this.snapshot.push({ worldBearing, dist: effD, detectRange, inward: false, isDecoy: true });
+if (effD < this.nearestDist && this.nearestDist > 18) this.nearestDist = effD;
+}
+if (this.nearestDist <= 18) {
+this.heartbeatMode = true;
+playPopSfx('sonar');
+} else if (this.snapshot.length > 0) {
+playPopSfx('sonar');
+}
+}
+draw(now) {
+if (!this.ctx || !this.cv) return;
+if (!this.lastPulseAt || now - this.lastPulseAt >= this.PULSE_MS) {
+this.capturePulse(now);
+}
+const ctx = this.ctx;
+const w = this.cv.width, h = this.cv.height;
+const cx = w * 0.5, cy = h * 0.5, r = Math.min(w, h) * 0.37;
+ctx.clearRect(0, 0, w, h);
+const age = (now - this.lastPulseAt) / this.PULSE_MS;
+const fade = Math.max(0, 1 - age * 1.15);
+const hdg = (this.state && this.state.viewer && Number(this.state.viewer.hdg)) || 0;
+ctx.save();
+ctx.beginPath();
+ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+ctx.fillStyle = 'rgba(11,13,23,0.82)';
+ctx.fill();
+const sweepR = 6 + (r + 6) * Math.min(1, age * 1.4);
+ctx.beginPath();
+ctx.arc(cx, cy, sweepR, 0, Math.PI * 2);
+ctx.strokeStyle = this.heartbeatMode
+? `rgba(255,23,68,${(1 - Math.min(1, age * 1.3)) * 0.85})`
+: `rgba(0,229,255,${(1 - Math.min(1, age * 1.3)) * 0.65})`;
+ctx.lineWidth = 2;
+ctx.stroke();
+if (this.heartbeatMode) {
+const beat = 1 + Math.sin(now * 0.018) * 0.13;
+ctx.beginPath();
+ctx.arc(cx, cy, r * beat, 0, Math.PI * 2);
+ctx.strokeStyle = '#ff1744';
+ctx.lineWidth = 5.5;
+ctx.shadowColor = '#ff1744';
+ctx.shadowBlur = 14;
+ctx.stroke();
+ctx.shadowBlur = 0;
+if (this.cap) {
+this.cap.textContent = '💓 18m以内！周囲の壁を探せ';
+this.cap.style.color = '#ff1744';
+}
+} else {
+ctx.beginPath();
+for (let deg = 0; deg <= 360; deg += 4) {
+const rad = (deg - 90) * Math.PI / 180;
+let offset = 0;
+for (const b of this.snapshot) {
+const rel = ((b.worldBearing - hdg + 540) % 360) - 180;
+const angDiff = Math.abs((((deg > 180 ? deg - 360 : deg) - rel + 540) % 360) - 180);
+if (angDiff < 26) {
+const closeness = 1 - Math.min(1, b.dist / b.detectRange);
+const env = Math.cos((angDiff / 26) * Math.PI * 0.5);
+const wave = Math.sin(deg * 0.45 + now * 0.02) * (5 + closeness * 13) * env * fade;
+offset += b.inward ? -Math.abs(wave) : Math.abs(wave);
+}
+}
+const rr = r + offset;
+const px = cx + Math.cos(rad) * rr, py = cy + Math.sin(rad) * rr;
+if (deg === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+}
+ctx.closePath();
+const nearMid = this.nearestDist <= 32;
+ctx.strokeStyle = this.snapshot.length ? (nearMid ? '#ffe600' : '#00e676') : '#38bdf8';
+ctx.lineWidth = this.snapshot.length ? 3 : 2;
+ctx.stroke();
+if (this.cap) {
+if (!this.snapshot.length) {
+this.cap.textContent = 'SONAR: 反応なし';
+this.cap.style.color = '#38bdf8';
+} else {
+this.cap.textContent = nearMid ? '⚡ 接近反応あり！' : '📡 ソナー反応検知';
+this.cap.style.color = nearMid ? '#ffe600' : '#00e676';
+}
+}
+}
+ctx.fillStyle = '#ffe600';
+ctx.beginPath();
+ctx.moveTo(cx, cy - 7);
+ctx.lineTo(cx - 5, cy + 5);
+ctx.lineTo(cx + 5, cy + 5);
+ctx.closePath();
+ctx.fill();
+ctx.restore();
 }
 }
