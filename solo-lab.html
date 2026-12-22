@@ -1,46 +1,78 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>RGS 1人検証ラボ</title><style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0b0d14;color:#fff;font:900 12px sans-serif;overflow:hidden;height:100dvh;user-select:none}
-#sv,#tp,#boot,#ci{position:fixed;inset:0}#sv{z-index:1}
-#boot{z-index:40;background:#0d101cf2;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center}
-.cd{background:#131728;border:3px solid #ffe600;border-radius:14px;padding:12px;max-width:350px;width:100%;box-shadow:5px 5px 0 #ff1744}
-#pr{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:7px 0}
-button,label{border:2px solid #000;border-radius:8px;padding:6px 8px;font:900 12px sans-serif;cursor:pointer}
-button:disabled{opacity:.4}.pb{background:#1e263d;color:#fff;border-color:#38bdf8}.on,.yl{background:#ffe600;color:#000}
+<title>RGS 本物SV 1人検証ラボ（修正版）</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0b0d14;color:#fff;font:800 12px/1.4 sans-serif;user-select:none}
+#sv{position:fixed;top:0;left:0;width:100vw;height:100dvh;z-index:1;background:#111522}
+#tp,#boot,#ci{position:fixed;inset:0}
+#boot{z-index:40;background:rgba(10,13,24,.94);display:flex;align-items:center;justify-content:center;padding:12px;text-align:center}
+.cd{background:#14192d;border:3px solid #ffe600;border-radius:14px;padding:13px;max-width:370px;width:100%;box-shadow:5px 5px 0 #ff1744}
+#pr{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+button,label{border:2px solid #000;border-radius:8px;padding:7px 9px;font:900 12px sans-serif;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+.pb{background:#1e263d;color:#fff;border-color:#38bdf8}.pb.on,.yl{background:#ffe600;color:#000}
 .cy{background:#00e5ff;color:#000}.dk{background:#111625;color:#fff;border-color:#64748b}
-.go{background:#ff1744;color:#fff;width:100%;font-size:13.5px;border-color:#fff;margin-top:6px}
-.sr{display:flex;gap:5px;margin-bottom:5px}#qi{flex:1;padding:6px;border-radius:8px;border:2px solid #475569;background:#090d16;color:#fff}
+.go{background:#ff1744;color:#fff;width:100%;font-size:13.5px;border-color:#fff;margin-top:7px}
+.sr{display:flex;gap:5px;margin-bottom:6px}#qi{flex:1;padding:6px 8px;border-radius:8px;border:2px solid #475569;background:#090d16;color:#fff}
+#log{font-size:11px;color:#38bdf8;min-height:16px;margin-top:6px;word-break:break-all}
 #hd,#ft{position:fixed;left:8px;right:8px;z-index:20;display:none;pointer-events:none}
 #hd{top:8px;flex-direction:column;gap:5px}#ft{bottom:44px;justify-content:center}
-.br{background:#0a0c14eb;border:2px solid #ffe600;border-radius:10px;padding:5px 8px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;pointer-events:auto;justify-content:space-between}
-.bg{padding:2px 7px;border-radius:99px;background:#ff1744}.h{background:#00e676;color:#000}
-#tp{z-index:12;display:none;background:#00e5ff18;border:4px dashed #00e5ff}
+.br{background:rgba(10,12,20,.92);border:2px solid #ffe600;border-radius:10px;padding:6px 9px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:auto;justify-content:space-between}
+.bg{padding:2px 8px;border-radius:99px;background:#ff1744}.bg.h{background:#00e676;color:#000}
+#tp{z-index:12;display:none;background:rgba(0,229,255,.1);border:4px dashed #00e5ff;cursor:crosshair}
+#mmWrap{position:fixed;left:8px;bottom:102px;z-index:22;display:none;flex-direction:column;gap:4px}
+#mmBox{width:154px;height:154px;border:2px solid #00e5ff;border-radius:10px;overflow:hidden;background:#0f172a;box-shadow:0 4px 12px rgba(0,0,0,.6)}
 #ps{position:fixed;z-index:15;display:none;transform:translate(-50%,-50%);cursor:pointer}
 .pf{width:100%;height:100%;background:#fff8e1;border:3px solid #111;outline:3px solid #ffe600;border-radius:6px;box-shadow:4px 5px 0 #ff1744;display:flex;flex-direction:column;overflow:hidden;transform:rotate(-2deg)}
 .pt,.p2{font-size:9px;text-align:center;padding:2px 0;background:#111;color:#ffe600}.p2{background:#ff1744;color:#fff}
 #av{flex:1;background:#222 center/cover;display:flex;align-items:center;justify-content:center;font-size:22px;color:#ffe600}
-#ci{z-index:50;display:none;align-items:center;justify-content:center;background:#000c}
-.sl{width:140vw;height:104px;background:#ff1744;border-block:5px solid #ffe600;transform:rotate(-10deg);display:flex;align-items:center;justify-content:center;font-size:28px;text-shadow:3px 3px 0 #000}
-</style></head><body>
-<div id="sv"></div><div id="tp"></div>
+#ci{z-index:50;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.78)}
+.sl{width:140vw;height:108px;background:#ff1744;border-block:5px solid #ffe600;transform:rotate(-10deg);display:flex;align-items:center;justify-content:center;font-size:28px;text-shadow:3px 3px 0 #000}
+</style>
+</head>
+<body>
+<div id="sv"></div>
+<div id="tp"></div>
 <div id="ps"><div class="pf"><div class="pt">WANTED</div><div id="av">★</div><div class="p2">TAP!</div></div></div>
 <div id="boot"><div class="cd">
-<div style="color:#ffe600;font-size:15px">RGS 本物SV 1人検証ラボ</div>
-<div id="pr"></div>
-<div class="sr"><input id="qi" placeholder="駅名・施設名で検索"><button class="cy" id="qb">検索</button></div>
-<div id="qm" style="color:#ffe600">柴又・駄菓子参道</div>
-<button class="go" id="sb2">SVを起動して検証開始</button>
+  <div style="color:#ffe600;font-size:15px">RGS 本物SV 1人検証ラボ v2</div>
+  <div style="color:#cbd5e1;font-size:11px;margin-top:2px">Maps専用キー正規読込＋開通確認＋ミニマップ答え合わせ付</div>
+  <div id="pr"></div>
+  <div class="sr"><input id="qi" placeholder="駅名・施設名で検索"><button class="cy" id="qb">検索</button></div>
+  <div id="qm" style="color:#ffe600">選択中：柴又帝釈天参道</div>
+  <button class="go" id="sb2">SVを起動して検証開始</button>
+  <div id="log">待機中（単一SV再利用・API保護対応）</div>
 </div></div>
 <div id="hd">
-<div class="br"><div><span class="bg h" id="rb">①隠れ役</span> <span id="dt" style="color:#ffe600">未設置</span></div>
-<div><label class="dk">写真<input type="file" id="im" accept="image/*" hidden></label> <button class="dk" id="pl">場所</button></div></div>
-<div id="br" style="border-color:#00e5ff"><div id="st">歩いて「位置タップ」で壁や看板をタップ</div></div>
+  <div class="br">
+    <div><span class="bg h" id="rb">①隠れ役</span> <span id="dt" style="color:#ffe600">未設置</span></div>
+    <div style="display:flex;gap:4px">
+      <button class="dk" id="mb">地図</button>
+      <label class="dk">写真<input type="file" id="im" accept="image/*" hidden></label>
+      <button class="dk" id="pl">場所</button>
+    </div>
+  </div>
+  <div class="br" style="border-color:#00e5ff"><div id="st">歩いて「位置タップ」で壁や看板を1回タップ</div></div>
 </div>
+<div id="mmWrap"><div id="mmBox"></div></div>
 <div id="ft">
-<div class="br" id="hc" style="border-color:#fff"><button class="cy" id="pk">位置タップ</button><button class="yl" id="lk" disabled>決定➔鬼画面へ</button></div>
-<div class="br" id="oc" style="display:none;border-color:#fff"><button class="yl" id="al">案1:ON</button><button class="cy" id="aw">3歩離れる</button><button class="dk" id="bk">隠れ役へ</button></div>
+  <div class="br" id="hc" style="border-color:#fff;justify-content:center">
+    <button class="cy" id="pk">位置タップ</button>
+    <button class="yl" id="lk" disabled>決定➔鬼画面へ</button>
+  </div>
+  <div class="br" id="oc" style="display:none;border-color:#fff;justify-content:center">
+    <button class="yl" id="al">案1:ON</button>
+    <button class="cy" id="aw">3歩離れる</button>
+    <button class="dk" id="bk">隠れ役へ</button>
+  </div>
 </div>
 <div id="ci"><div class="sl">確保ォッ!! BUSTED!</div></div>
-<script type="module" src="./js/solo-lab.js"></script></body></html>
+<script type="module" src="./js/solo-lab.js?v=2"></script>
+</body>
+</html>
