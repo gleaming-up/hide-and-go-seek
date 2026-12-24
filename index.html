@@ -1,1 +1,109 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Hide and Go Seek!</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><link rel="stylesheet" href="css/style.css"></head><body><div id="svContainer"></div><div id="fxLayer" aria-hidden="true"><div id="trailLayer"></div><div id="spotMarkersLayer"></div><div id="postersLayer"></div></div><div id="tapWallOverlay" hidden><div class="tap-guide-pill">隠れたい壁や看板をタップ！（ドラッグ回転OK）</div></div><div id="outOfBoundsAlert" hidden>⚠️ エリア外！円の中へ戻ろう ⚠️</div><section id="gateScreen" class="sm"><div class="pc gate-card"><img class="banner-img" data-rgs-asset="logoBanner" alt="HIDE & GO SEEK!"><p class="pop-sub">現実の街並みでかくれんぼ＆鬼ごっこ！</p><div class="field-row"><label for="playerNameInput">ニックネーム</label><input id="playerNameInput" type="text" maxlength="16" placeholder="なまえ"></div><div class="field-row"><label for="roomCodeInput">合言葉（ルーム名 / 4桁番号）</label><input id="roomCodeInput" type="text" maxlength="20" placeholder="例: 1234"></div><div class="photo-row"><label class="pb btn-cyan" for="photoFileInput">📸 手配書写真を選ぶ</label><input id="photoFileInput" type="file" accept="image/*" hidden><img id="photoPreviewImg" class="avatar-preview" alt=""></div><button id="btnEnterRoom" class="pb btn-red btn-xl">🚪 異世界の門をひらく！</button><div id="gateMsg" class="status-msg"></div></div></section><section id="lobbyScreen" class="sm" hidden><div class="pc lobby-card"><div class="lobby-header"><div><span class="badge-yellow">ROOM</span> <strong id="lobbyRoomLabel">----</strong></div><div class="lobby-top-actions"><button id="btnCopyInvite" class="pb btn-cyan btn-sm">🔗 招待</button><button id="btnOpenStats" class="pb btn-dark btn-sm">📊 統計</button><button id="btnLeaveRoom" class="pb btn-dark btn-sm">退室</button></div></div><div class="mode-tabs" id="modeTabsWrap"><button type="button" class="mode-tab active" data-mode="hide">🕵️ かくれんぼ</button><button type="button" class="mode-tab" data-mode="escape">⚡ 脱出チェイス</button><button type="button" class="mode-tab" data-mode="baton">🔥 バトン鬼</button></div><div id="hostSettingsPanel" class="host-panel"><div class="search-bar"><input id="placeSearchInput" type="text" maxlength="40" placeholder="駅名・施設・住所を検索"><button id="btnPlaceSearch" class="pb btn-yellow btn-sm">🔍 検索</button></div><div id="placeSearchMsg" class="tiny-msg"></div><div id="lobbyMapBox" class="lobby-map"></div><div class="sliders-grid"><label>半径:<strong id="radiusValLabel">150</strong>m<input id="radiusSlider" type="range" min="50" max="500" step="25" value="150"></label><label>制限時間:<strong id="timeLimitValLabel">180</strong>秒<input id="timeLimitSlider" type="range" min="60" max="600" step="30" value="180"></label><label id="hideTimeWrap">隠れ時間:<strong id="hideTimeValLabel">45</strong>秒<input id="hideTimeSlider" type="range" min="20" max="120" step="5" value="45"></label><label>開始配置:<select id="spawnModeSelect"><option value="random">分散スタート</option><option value="center">中心一斉スタート</option></select></label><label>種別:<select id="outdoorSelect"><option value="outdoor">屋外公道・遊歩道優先</option><option value="all">すべて許可（連結網）</option></select></label><label>鬼の指名:<select id="oniSelect"><option value="random">ランダム選出</option></select></label></div><div id="chaseCustomBox" class="chase-custom" hidden><div class="chase-title">🎮 鬼ごっこカスタム設定</div><div class="sliders-grid"><label id="spotCountWrap">外周ビーコン:<strong id="spotCountVal">3</strong>個<input id="spotCountSlider" type="range" min="1" max="8" step="1" value="3"></label><label>耐久:<select id="hpModeSelect"><option value="2">2段階（負傷ブースト）</option><option value="1">1発即確保</option></select></label><label id="cageModeWrap">檻＆救出:<select id="cageEnabledSelect"><option value="true">ON（タッチ救出可）</option><option value="false">OFF（即観戦）</option></select></label><label>ビュン移動:<select id="festivalDashSelect"><option value="false">通常（逃走3回/鬼CT）</option><option value="true">🎉 お祭り（標準無制限）</option></select></label></div></div></div><div id="guestSettingsSummary" class="guest-summary" hidden></div><div class="players-box"><div class="players-head">参加メンバー（2〜5人）</div><ul id="lobbyPlayersList" class="players-list"></ul></div><div class="lobby-footer-btns"><button id="btnToggleReady" class="pb btn-lime" hidden>✅ 準備OK！</button><button id="btnStartMatch" class="pb btn-red btn-xl">🚀 ゲーム開始！</button></div><div id="lobbyStatusMsg" class="status-msg"></div></div></section><section id="memorizeOverlay" class="sm" hidden><div class="pc memo-card"><div class="badge-red">ONI STANDBY</div><h2 id="memoTitle">ターゲット手配書を暗記せよ！</h2><p id="memoTimerLabel" class="big-timer">45</p><div id="wantedCardsGrid" class="wanted-grid"></div></div></section><header id="hudTop" hidden><div class="hud-top-bar"><button id="btnToggleMinimap" class="pb btn-cyan btn-xs">🗺️ マップ</button><div class="hud-center-info"><span id="hudRoleBadge" class="role-badge">HIDER</span><span id="hudPhaseText">潜伏中</span><strong id="hudTimerText" class="hud-timer">03:00</strong></div><div class="hud-right-btns"><button id="btnShowWanted" class="pb btn-yellow btn-xs">📜 手配書</button><button id="btnAbortVote" class="pb btn-dark btn-xs" data-no-svtap="1">🗳 中断</button><button id="btnOwnerForceEnd" class="pb btn-red btn-xs" data-no-svtap="1" hidden>⏹ 終了</button></div></div><div id="hudSubStatus" class="hud-sub-bar"></div><div id="abortVoteBanner" class="hud-sub-bar" data-no-svtap="1" hidden></div></header><div id="minimapWrap" hidden><div id="gameMinimapBox"></div></div><div id="radarDock" hidden><canvas id="sonarRadarCanvas" width="136" height="136"></canvas><div id="radarDistText" class="radar-caption">SONAR READY</div></div><footer id="hudBottom" hidden><div id="hiderActionBar" class="action-bar" hidden><button id="btnStartPlacePoster" class="pb btn-yellow">📌 ここに隠れる！（壁タップ）</button><button id="btnConfirmPoster" class="pb btn-lime" hidden>✨ この壁位置で決定！</button><button id="btnCancelPoster" class="pb btn-dark btn-sm" hidden>やり直す</button></div><div id="spectatorActionBar" class="action-bar" hidden><span class="spec-badge">👁️ 鬼視点を0円観戦中</span><button id="btnFireDecoy" class="pb btn-magenta btn-sm"><img class="btn-ico" data-rgs-asset="iconDecoy" alt=""> デコイ発射（1回）</button></div><div id="chaseActionBar" class="action-bar" hidden><button id="btnToggleStealth" class="pb btn-cyan btn-sm">🏃 走り（足跡ON）</button><button id="btnDashSkill" class="pb btn-yellow btn-sm">⚡ ビュン移動</button><button id="btnHoldSpot" class="pb btn-lime" hidden>🔧 長押しで解除！</button><button id="btnRescueAlly" class="pb btn-magenta" hidden><img class="btn-ico" data-rgs-asset="iconCage" alt=""> 味方救出！</button></div><button id="btnGiantCatch" class="giant-catch-btn" hidden>💥 CATCH!! タッチ確保！</button></footer><section id="warioModal" class="sm" hidden><div class="pc wario-card"><div class="wario-head"><span class="badge-yellow" id="warioTypeBadge">CHALLENGE!</span><strong id="warioTimerBar">5.0s</strong></div><h3 id="warioPromptText">指令をクリアせよ！</h3><div id="warioStageArea" class="wario-stage"></div></div></section><section id="wantedPopup" class="sm" hidden><div class="pc"><div class="lobby-header"><strong>📜 ターゲット手配書</strong><button id="btnCloseWanted" class="pb btn-dark btn-xs">閉じる</button></div><div id="popupWantedGrid" class="wanted-grid"></div></div></section><section id="statsModal" class="sm" hidden><div class="pc"><div class="lobby-header"><strong>📊 プレイ統計レポート</strong><button id="btnCloseStats" class="pb btn-dark btn-xs">閉じる</button></div><div id="statsContentBox" class="stats-box">読み込み中...</div></div></section><section id="resultModal" class="sm" hidden><div class="pc result-card"><div id="resultWinnerBadge" class="badge-yellow">FINISH!!</div><h2 id="resultHeadline">決着！</h2><p id="resultReasonText"></p><div id="resultPlayersSummary" class="wanted-grid"></div><button id="btnBackToLobby" class="pb btn-red btn-xl">🔄 同じ部屋で連戦ロビーへ</button></div></section><div id="cutinOverlay" aria-hidden="true" hidden><div class="cutin-slash"><img id="cutinImg" data-rgs-asset="cutinCatch" alt=""><div id="cutinText" class="cutin-label">CATCH!!</div></div></div><script type="module" src="js/main.js"></script></body></html>
+<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Ride &amp; Go Seek!</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><link rel="stylesheet" href="css/style.css"></head><body><div id="svContainer"></div><div id="fxLayer" aria-hidden="true"><div id="trailLayer"></div><div id="spotMarkersLayer"></div><div id="postersLayer"></div></div><div id="tapWallOverlay" hidden><div class="tap-guide-pill">隠れたい壁や看板をタップ！（ドラッグ回転OK）</div></div><div id="outOfBoundsAlert" hidden><span data-rgs-icon="warn"></span><span>エリア外！円の中へ戻ろう</span><span data-rgs-icon="warn"></span></div>
+<button id="rgsGearBtn" type="button" data-no-svtap="1" aria-label="オプション設定"><span data-rgs-icon="gear" data-rgs-icon-size="lg"></span><span id="rgsGearDot" class="rgs-gear-dot"></span></button>
+<section id="gateScreen" class="sm">
+<div class="pc gate-card"><img class="banner-img" data-rgs-asset="logoBanner" alt="RIDE & GO SEEK!"><p class="pop-sub">現実の街並みでかくれんぼ＆鬼ごっこ！</p><div class="field-row"><label for="playerNameInput">ニックネーム</label><input id="playerNameInput" type="text" maxlength="16" placeholder="なまえ"></div><div class="field-row"><label for="roomCodeInput">合言葉（ルーム名 / 4桁番号）</label><input id="roomCodeInput" type="text" maxlength="20" placeholder="例: 1234"></div><div class="photo-row"><label class="pb btn-cyan" for="photoFileInput"><span data-rgs-icon="camera"></span><span>手配書写真を選ぶ</span></label>
+<input id="photoFileInput" type="file" accept="image/*" hidden><img id="photoPreviewImg" class="avatar-preview" alt="">
+</div>
+<button id="btnEnterRoom" class="pb btn-red btn-xl"><span data-rgs-icon="door"></span><span>異世界の門をひらく！</span></button><div id="gateMsg" class="status-msg"></div></div></section><section id="lobbyScreen" class="sm" hidden><div class="pc lobby-card"><div class="lobby-header"><div><span class="badge-yellow">ROOM</span> <strong id="lobbyRoomLabel">----</strong></div><div class="lobby-top-actions">
+<button id="btnCopyInvite" class="pb btn-cyan btn-sm"><span data-rgs-icon="copy" data-rgs-icon-size="sm"></span><span>招待</span></button>
+<button id="btnOpenStats" class="pb btn-dark btn-sm"><span data-rgs-icon="chart" data-rgs-icon-size="sm"></span><span>統計</span></button>
+<button id="btnLeaveRoom" class="pb btn-dark btn-sm"><span data-rgs-icon="door" data-rgs-icon-size="sm"></span><span>退室</span></button>
+</div>
+</div>
+<div class="mode-tabs" id="modeTabsWrap">
+<button type="button" class="mode-tab active" data-mode="hide"><span data-rgs-icon="hide" data-rgs-icon-size="sm"></span> <span>かくれんぼ</span></button>
+<button type="button" class="mode-tab" data-mode="escape"><span data-rgs-icon="bolt" data-rgs-icon-size="sm"></span> <span>脱出チェイス</span></button>
+<button type="button" class="mode-tab" data-mode="baton"><span data-rgs-icon="baton" data-rgs-icon-size="sm"></span> <span>バトン鬼</span></button>
+</div>
+<div id="hostSettingsPanel" class="host-panel">
+<div class="search-bar">
+<input id="placeSearchInput" type="text" maxlength="40" placeholder="駅名・施設・住所を検索">
+<button id="btnPlaceSearch" class="pb btn-yellow btn-sm"><span data-rgs-icon="search" data-rgs-icon-size="sm"></span><span>検索</span></button></div><div id="placeSearchMsg" class="tiny-msg"></div><div id="lobbyMapBox" class="lobby-map"></div><div class="sliders-grid"><label>半径:<strong id="radiusValLabel">150</strong>m<input id="radiusSlider" type="range" min="50" max="500" step="25" value="150"></label><label>制限時間:<strong id="timeLimitValLabel">180</strong>秒<input id="timeLimitSlider" type="range" min="60" max="600" step="30" value="180"></label><label id="hideTimeWrap">隠れ時間:<strong id="hideTimeValLabel">45</strong>秒<input id="hideTimeSlider" type="range" min="20" max="120" step="5" value="45"></label><label>開始配置:<select id="spawnModeSelect"><option value="random">分散スタート</option><option value="center">中心一斉スタート</option></select></label><label>種別:<select id="outdoorSelect"><option value="outdoor">屋外公道・遊歩道優先</option><option value="all">すべて許可（連結網）</option></select></label><label>鬼の指名:<select id="oniSelect"><option value="random">ランダム選出</option></select></label></div><div id="chaseCustomBox" class="chase-custom" hidden><div class="chase-title"><span data-rgs-icon="chase" data-rgs-icon-size="sm"></span> <span>鬼ごっこカスタム設定</span></div><div class="sliders-grid"><label id="spotCountWrap">外周ビーコン:<strong id="spotCountVal">3</strong>個<input id="spotCountSlider" type="range" min="1" max="8" step="1" value="3"></label><label>耐久:<select id="hpModeSelect"><option value="2">2段階（負傷ブースト）</option><option value="1">1発即確保</option></select></label><label id="cageModeWrap">檻＆救出:<select id="cageEnabledSelect"><option value="true">ON（タッチ救出可）</option><option value="false">OFF（即観戦）</option></select></label><label>ビュン移動:<select id="festivalDashSelect"><option value="false">通常（逃走3回/鬼CT）</option><option value="true">お祭り（標準無制限）</option>
+</select>
+</label>
+</div>
+</div>
+</div>
+<div id="guestSettingsSummary" class="guest-summary" hidden>
+</div>
+<div class="players-box">
+<div class="players-head">参加メンバー（2〜5人）</div>
+<ul id="lobbyPlayersList" class="players-list">
+</ul>
+</div>
+<div class="lobby-footer-btns">
+<button id="btnToggleReady" class="pb btn-lime" hidden><span id="readyBtnIcon" data-rgs-icon="check"></span><span id="readyBtnText">準備OK！</span></button>
+<button id="btnStartMatch" class="pb btn-red btn-xl"><span data-rgs-icon="play"></span><span>ゲーム開始！</span></button>
+</div><div id="lobbyStatusMsg" class="status-msg"></div></div></section><section id="memorizeOverlay" class="sm" hidden><div class="pc memo-card"><div class="badge-red">ONI STANDBY</div><h2 id="memoTitle">ターゲット手配書を暗記せよ！</h2><p id="memoTimerLabel" class="big-timer">45</p><div id="wantedCardsGrid" class="wanted-grid"></div></div></section><header id="hudTop" hidden>
+<div class="hud-top-bar">
+<button id="btnToggleMinimap" class="pb btn-cyan btn-xs"><span data-rgs-icon="map" data-rgs-icon-size="sm"></span><span>マップ</span></button>
+<div class="hud-center-info"><span id="hudRoleBadge" class="role-badge">HIDER</span><span id="hudPhaseText">潜伏中</span><strong id="hudTimerText" class="hud-timer">03:00</strong>
+</div>
+<div class="hud-right-btns">
+<button id="btnShowWanted" class="pb btn-yellow btn-xs"><span data-rgs-icon="radar" data-rgs-icon-size="sm"></span><span>手配書</span></button>
+<button id="btnAbortVote" class="pb btn-dark btn-xs" data-no-svtap="1"><span data-rgs-icon="vote" data-rgs-icon-size="sm"></span><span>中断</span></button>
+<button id="btnOwnerForceEnd" class="pb btn-red btn-xs" data-no-svtap="1" hidden><span data-rgs-icon="stop" data-rgs-icon-size="sm"></span><span>終了</span></button>
+</div>
+</div><div id="hudSubStatus" class="hud-sub-bar"></div><div id="abortVoteBanner" class="hud-sub-bar" data-no-svtap="1" hidden></div></header><div id="minimapWrap" hidden><div id="gameMinimapBox"></div></div><div id="radarDock" hidden><canvas id="sonarRadarCanvas" width="136" height="136"></canvas><div id="radarDistText" class="radar-caption">SONAR READY</div></div><footer id="hudBottom" hidden>
+<div id="hiderActionBar" class="action-bar" hidden>
+<button id="btnStartPlacePoster" class="pb btn-yellow"><span data-rgs-icon="pin"></span><span>ここに隠れる！（壁タップ）</span></button>
+<button id="btnConfirmPoster" class="pb btn-lime" hidden><span data-rgs-icon="check"></span><span>この壁位置で決定！</span></button>
+<button id="btnCancelPoster" class="pb btn-dark btn-sm" hidden>やり直す</button>
+</div>
+<div id="spectatorActionBar" class="action-bar" hidden><span class="spec-badge"><span data-rgs-icon="eye" data-rgs-icon-size="sm"></span> <span>鬼視点を0円観戦中</span></span>
+<button id="btnFireDecoy" class="pb btn-magenta btn-sm"><img class="btn-ico" data-rgs-asset="iconDecoy" alt=""> <span>デコイ発射（1回）</span></button>
+</div>
+<div id="chaseActionBar" class="action-bar" hidden>
+<button id="btnToggleStealth" class="pb btn-cyan btn-sm"><span data-rgs-icon="runner" data-rgs-icon-size="sm"></span><span id="stealthBtnText">走り（足跡ON）</span></button>
+<button id="btnDashSkill" class="pb btn-yellow btn-sm"><span data-rgs-icon="bolt" data-rgs-icon-size="sm"></span><span id="dashBtnText">ビュン移動</span></button>
+<button id="btnHoldSpot" class="pb btn-lime" hidden><span data-rgs-icon="beacon"></span><span id="holdSpotBtnText">長押しで解除！</span></button>
+<button id="btnRescueAlly" class="pb btn-magenta" hidden><img class="btn-ico" data-rgs-asset="iconCage" alt=""> <span>味方救出！</span></button>
+</div>
+<button id="btnGiantCatch" class="giant-catch-btn" hidden><span data-rgs-icon="boom" data-rgs-icon-size="lg"></span> <span>CATCH!! タッチ確保！</span></button>
+</footer><section id="warioModal" class="sm" hidden><div class="pc wario-card"><div class="wario-head"><span class="badge-yellow" id="warioTypeBadge">CHALLENGE!</span><strong id="warioTimerBar">5.0s</strong></div><h3 id="warioPromptText">指令をクリアせよ！</h3><div id="warioStageArea" class="wario-stage"></div></div></section><section id="wantedPopup" class="sm" hidden>
+<div class="pc">
+<div class="lobby-header"><strong><span data-rgs-icon="radar" data-rgs-icon-size="sm"></span> <span>ターゲット手配書</span></strong>
+<button id="btnCloseWanted" class="pb btn-dark btn-xs">閉じる</button>
+</div>
+<div id="popupWantedGrid" class="wanted-grid">
+</div>
+</div>
+</section>
+<section id="statsModal" class="sm" hidden>
+<div class="pc">
+<div class="lobby-header"><strong><span data-rgs-icon="chart" data-rgs-icon-size="sm"></span> <span>プレイ統計レポート</span></strong>
+<button id="btnCloseStats" class="pb btn-dark btn-xs">閉じる</button>
+</div>
+<div id="statsContentBox" class="stats-box">読み込み中...</div>
+</div>
+</section>
+<section id="resultModal" class="sm" hidden>
+<div class="pc result-card">
+<div id="resultWinnerBadge" class="badge-yellow">FINISH!!</div>
+<h2 id="resultHeadline">決着！</h2>
+<p id="resultReasonText">
+</p>
+<div id="resultPlayersSummary" class="wanted-grid">
+</div>
+<button id="btnBackToLobby" class="pb btn-red btn-xl"><span data-rgs-icon="play"></span><span>同じ部屋で連戦ロビーへ</span></button>
+</div>
+</section>
+<section id="optionsModal" class="sm" hidden>
+<div class="pc" data-no-svtap="1">
+<div class="lobby-header"><strong><span data-rgs-icon="gear" data-rgs-icon-size="sm"></span> <span>オプション設定</span></strong>
+<button id="btnCloseOptions" type="button" class="pb btn-dark btn-xs"><span data-rgs-icon="close" data-rgs-icon-size="sm"></span><span>閉じる</span></button>
+</div>
+<div id="optionsListBox" class="rgs-opt-list"></div>
+<div class="tiny-msg">※設定はこの端末のブラウザ内のみに自動保存されます</div>
+</div>
+</section>
+<section id="confirmModal" class="sm rgs-confirm-modal" hidden>
+<div class="pc rgs-confirm-card" data-no-svtap="1">
+<div class="lobby-header"><span class="badge-yellow" id="confirmTitle"><span data-rgs-icon="warn" data-rgs-icon-size="sm"></span><span>確認</span></span></div>
+<p class="rgs-confirm-msg" id="confirmMsg"></p>
+<div class="rgs-confirm-actions">
+<button type="button" class="pb btn-dark" id="confirmCancelBtn"><span data-rgs-icon="close" data-rgs-icon-size="sm"></span><span>キャンセル</span></button>
+<button type="button" class="pb btn-red" id="confirmOkBtn"><span data-rgs-icon="check" data-rgs-icon-size="sm"></span><span>実行する</span></button>
+</div>
+</div>
+</section><div id="cutinOverlay" aria-hidden="true" hidden><div class="cutin-slash"><img id="cutinImg" data-rgs-asset="cutinCatch" alt=""><div id="cutinText" class="cutin-label">CATCH!!</div></div></div><script type="module" src="js/main.js"></script></body></html>
