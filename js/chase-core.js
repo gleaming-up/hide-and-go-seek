@@ -1,6 +1,7 @@
 import * as WP from './wall-projector.js';
 import { makeDefaultAvatarSvg, calcBeaconVisionRange } from './wanted-radar.js';
 import { getMyUid } from './sync.js';
+import { iconHtml, playHeartbeatPulse } from './ui-assets.js';
 
 const $ = (i) => document.getElementById(i);
 const mk = (t, c, tx) => {
@@ -11,7 +12,13 @@ const mk = (t, c, tx) => {
 };
 
 const lastPos = new Map(), trails = [];
-let audioCtx = null, lastBeatAt = 0;
+let lastBeatAt = 0;
+function mkIcoBadge(cls, ico, text, sz = 'sm') {
+  const e = mk('div', cls);
+  e.innerHTML = iconHtml(ico, sz) + '<span></span>';
+  e.lastChild.textContent = text;
+  return e;
+}
 
 export function getDesiredMoveCd(rm, me) {
   if (!me) return 350;
@@ -78,36 +85,9 @@ function ensureThreatVignette() {
   el = mk('div');
   el.id = 'threatVignetteOverlay';
   el.hidden = true;
-  el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:55;transition:opacity .12s ease;box-shadow:inset 0 0 70px 24px rgba(255,23,68,0.82);border:4px solid rgba(255,23,68,0.75);';
+  el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:52;will-change:opacity;background:radial-gradient(circle at 50% 50%,rgba(255,23,68,0) 54%,rgba(255,23,68,0.68) 100%);border:3.5px solid rgba(255,23,68,0.82);';
   document.body.appendChild(el);
   return el;
-}
-
-function playLubDub(intensity = 0.5) {
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    if (!audioCtx) audioCtx = new AC();
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    const t0 = audioCtx.currentTime;
-    const vol = Math.min(0.45, 0.12 + intensity * 0.32);
-    const thump = (delay, freqStart, freqEnd, gainPeak) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freqStart, t0 + delay);
-      osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + delay + 0.11);
-      gain.gain.setValueAtTime(0.001, t0 + delay);
-      gain.gain.linearRampToValueAtTime(gainPeak, t0 + delay + 0.018);
-      gain.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.13);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(t0 + delay);
-      osc.stop(t0 + delay + 0.14);
-    };
-    thump(0, 92 + intensity * 24, 38, vol);
-    thump(0.14 - intensity * 0.03, 112 + intensity * 28, 44, vol * 0.82);
-  } catch (_) {}
 }
 
 export function stopThreatEffects() {
@@ -130,13 +110,11 @@ export function updateThreatHeartbeatAndVignette({ active = false, oniDist = 999
   el.style.opacity = Math.max(0.18, Math.min(1, pulse)).toFixed(2);
   if (now - lastBeatAt >= intervalMs) {
     lastBeatAt = now;
-    playLubDub(closeness);
+    playHeartbeatPulse(closeness);
   }
 }
 
 export function renderChase3dScene(rm, pose, segs, onRescueClick) {
-  const spotLight = $('rainbowSpotlight');
-  if (spotLight) spotLight.style.display = 'none';
   const tLay = $('trailLayer'), sLay = $('spotMarkersLayer'), pLay = $('postersLayer');
   if (!tLay || !sLay || !pLay || !rm || !pose) return;
   tLay.innerHTML = '';
@@ -171,9 +149,9 @@ export function renderChase3dScene(rm, pose, segs, onRescueClick) {
       if (!isOniView && g.dist > runnerBeaconVis) continue;
       const pct = Math.round(sp.progress || 0);
       const label = sp.cleared
-        ? '✅ BEACON CLEAR'
-        : `📡 ビーコン ${pct}% (${Math.round(g.dist)}m)`;
-      const el = mk('div', 'spot-marker-3d' + (sp.cleared ? ' cleared' : ''), label);
+        ? 'BEACON CLEAR'
+        : `ビーコン ${pct}% (${Math.round(g.dist)}m)`;
+      const el = mkIcoBadge('spot-marker-3d' + (sp.cleared ? ' cleared' : ''), sp.cleared ? 'check' : 'beacon', label);
       el.style.left = g.x + 'px';
       el.style.top = g.y + 'px';
       sLay.appendChild(el);
@@ -203,7 +181,7 @@ export function renderChase3dScene(rm, pose, segs, onRescueClick) {
     for (const ex of exposedMap.values()) {
       const g = projG(ex.lat, ex.lng, 1.35);
       if (!g.visible) continue;
-      const el = mk('div', 'boom-alert-pin', `💥 露呈:${ex.name} (${Math.round(g.dist)}m / ${ex.rem}s)`);
+      const el = mkIcoBadge('boom-alert-pin', 'boom', `露呈:${ex.name} (${Math.round(g.dist)}m / ${ex.rem}s)`);
       el.style.left = g.x + 'px';
       el.style.top = g.y + 'px';
       sLay.appendChild(el);
@@ -215,7 +193,7 @@ export function renderChase3dScene(rm, pose, segs, onRescueClick) {
     if (p.state === 'caged') {
       const g = projG(p.cageLat ?? p.lat, p.cageLng ?? p.lng, 0.1);
       if (g.visible && g.dist <= 55) {
-        const cg = mk('div', 'cage-marker-3d', `🔒 檻:${p.name} (${Math.round(g.dist)}m)`);
+        const cg = mkIcoBadge('cage-marker-3d', 'lock', `檻:${p.name} (${Math.round(g.dist)}m)`);
         cg.style.left = g.x + 'px';
         cg.style.top = g.y + 'px';
         if (onRescueClick) {
@@ -236,8 +214,10 @@ export function renderChase3dScene(rm, pose, segs, onRescueClick) {
     const wrap = mk('div', 'wall-poster-wrap front-focus');
     const inn = mk('div', 'wall-poster-inner');
     const im = mk('img', 'wall-poster-img');
-    const prefix = p.uid === rm.oniUid ? '👹 ' : (isStunned ? '💥スタン! ' : '🏃 ');
-    const cp = mk('div', 'wall-poster-cap', prefix + (p.name || 'PLAYER'));
+    const pIco = p.uid === rm.oniUid ? 'oni' : (isStunned ? 'boom' : 'runner');
+    const pTxt = (isStunned ? 'スタン! ' : '') + (p.name || 'PLAYER');
+    const cp = mkIcoBadge('wall-poster-cap', pIco, pTxt);
+    cp.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:3px;';
     wrap.style.transform = pr.matrix;
     wrap.style.pointerEvents = 'none';
     inn.style.outline = p.uid === rm.oniUid ? '3px solid #ff1744' : (isStunned ? '3px solid #ffe600' : '3px solid #00e5ff');
