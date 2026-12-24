@@ -1,4 +1,4 @@
-import{bindAllAssets,playPopSfx}from'./ui-assets.js';
+import{bindAllAssets,playPopSfx,iconHtml,setSlotIcon,OPTION_SCHEMA,getUserOptions,setOption,onOptionChange}from'./ui-assets.js';
 import{compressPhotoFile,makeDefaultAvatarSvg}from'./wanted-radar.js';
 import{initLobbyMap,updateLobbyMapShape}from'./streetview.js';
 import{searchPlaceCandidates}from'./place-search.js';
@@ -8,7 +8,57 @@ const $=i=>document.getElementById(i),ae=(e,t,f,o)=>e?.addEventListener(t,f,o),o
 const txt=(i,v)=>{const e=$(i);if(e)e.textContent=v;},hid=(i,b)=>{const e=$(i);if(e)e.hidden=b;},val=(i,v)=>{const e=$(i);if(e)e.value=v;};
 const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
 const up=p=>updateRoomModeAndSettings(null,p),tap=()=>playPopSfx('tap'),LS=localStorage,enc=encodeURIComponent;
-const MN={hide:'🕵️ かくれんぼ',escape:'⚡ 脱出チェイス',baton:'🔥 バトン鬼'},JPG='data:image/jpeg;base64,';
+const MN={hide:'かくれんぼ',escape:'脱出チェイス',baton:'バトン鬼'},MI={hide:'hide',escape:'bolt',baton:'baton'},JPG='data:image/jpeg;base64,';
+function setIcoTxt(id,ico,tx,sz='sm'){const e=typeof id==='string'?$(id):id;if(!e)return;e.innerHTML=iconHtml(ico,sz)+' <span></span>';e.lastChild.textContent=String(tx??'');}
+function renderRolePair(el,ownNm,pkNm,pkLbl='ステージ担当'){if(!el)return;
+el.innerHTML='';
+const s1=mk('span'),s2=mk('span','',' ／ '),s3=mk('span');
+s1.style.cssText=s3.style.cssText='display:inline-flex;align-items:center;gap:4px;';
+setIcoTxt(s1,'crown',`オーナー: ${ownNm}`,'sm');
+setIcoTxt(s3,'pin',`${pkLbl}: ${pkNm}`,'sm');
+el.append(s1,s2,s3);
+}
+let optMounted=!1;
+function mountOptionsUI(){
+  if(optMounted)return;
+  const box=$('optionsListBox');
+  if(!box)return;
+  optMounted=!0;
+  box.innerHTML='';
+  const refs={};
+  const syncAll=opts=>{
+    const dot=$('rgsGearDot');
+    if(dot)dot.classList.toggle('on',Boolean(opts.soundEnabled&&opts.masterVolume>0));
+    for(const d of OPTION_SCHEMA){
+      const r=refs[d.key],v=opts[d.key];
+      if(!r)continue;
+      if(r.ico)setSlotIcon(r.ico,(d.type==='boolean'&&!v&&d.offIcon)?d.offIcon:(d.icon||'gear'),'sm');
+      if(d.type==='boolean'&&r.sw)r.sw.setAttribute('aria-checked',v?'true':'false');
+      if(d.type==='range'&&r.inp){r.inp.value=v;if(r.val)r.val.textContent=`${v}${d.unit||''}`;}
+    }
+  };
+  for(const d of OPTION_SCHEMA){
+    const row=mk('div','rgs-opt-row'),meta=mk('div','rgs-opt-meta'),tt=mk('div','rgs-opt-title'),ico=mk('span'),lb=mk('span','',d.label),ds=mk('div','rgs-opt-desc',d.desc||'');
+    tt.append(ico,lb);meta.append(tt,ds);row.appendChild(meta);
+    if(d.type==='boolean'){
+      const sw=mk('button','rgs-switch');sw.type='button';sw.setAttribute('role','switch');
+      ae(sw,'click',()=>{const nx=!getUserOptions()[d.key];setOption(d.key,nx,{fromUserGesture:!0});if(d.key!=='soundEnabled')tap();});
+      row.appendChild(sw);refs[d.key]={ico,sw};
+    }else if(d.type==='range'){
+      const wr=mk('div','rgs-range-wrap'),inp=mk('input','rgs-range'),vl=mk('span','rgs-range-val');
+      inp.type='range';inp.min=d.min;inp.max=d.max;inp.step=d.step;
+      ae(inp,'input',()=>setOption(d.key,+inp.value,{fromUserGesture:!0}));
+      ae(inp,'change',()=>tap());
+      wr.append(inp,vl);row.appendChild(wr);refs[d.key]={ico,inp,val:vl};
+    }
+    box.appendChild(row);
+  }
+  on('rgsGearBtn','click',()=>{const m=$('optionsModal');if(m){m.hidden=!m.hidden;tap();}});
+  on('btnCloseOptions','click',()=>{hid('optionsModal',!0);tap();});
+  ae($('optionsModal'),'click',e=>{if(e.target===$('optionsModal')){hid('optionsModal',!0);tap();}});
+  onOptionChange(syncAll);
+  syncAll(getUserOptions());
+}
 const SL=[['radius','ValLabel'],['timeLimit','ValLabel'],['hideTime','ValLabel'],['spotCount','Val']];
 const SELS=[['spawnMode',v=>({spawnMode:v})],['outdoor',v=>({outdoorOnly:v!=='all'})],['hpMode',v=>({hpMode:+v||2})],['cageEnabled',v=>({cageEnabled:v==='true'})],['festivalDash',v=>({festivalDash:v==='true'})]];
 let selPhoto='',selOni='random',edSl=!1,curRm=null;
@@ -24,7 +74,7 @@ function ensureCandBox(){
 function pickCand(c){
   const rs=$('radiusSlider'),rad=+(rs?.value||curRm?.settings?.radius||150);
   if(rs){rs.dataset.lat=c.lat;rs.dataset.lng=c.lng;}
-  txt('placeSearchMsg',`📍 ${c.title}${c.subLabel?'（'+c.subLabel+'）':''}`);
+  setIcoTxt('placeSearchMsg','pin',`${c.title}${c.subLabel?'（'+c.subLabel+'）':''}`,'sm');
   updateLobbyMapShape(c.lat,c.lng,rad,!0);
   const box=$('placeCandidatesList');if(box){box.innerHTML='';box.hidden=!0;}
   up({centerLat:c.lat,centerLng:c.lng});
@@ -37,7 +87,10 @@ function renderCands(list){
   for(const c of list){
     const b=mk('button','pb btn-dark');b.type='button';
     b.style.cssText='text-align:left;padding:8px 10px;border:1px solid #00e5ff;border-radius:8px;line-height:1.35;cursor:pointer;';
-    const t1=mk('div','',`📍 ${c.title}`);t1.style.cssText='font-weight:700;color:#fff;font-size:.94rem;';b.appendChild(t1);
+    const t1=mk('div');
+t1.style.cssText='font-weight:700;color:#fff;font-size:.94rem;display:flex;align-items:center;gap:5px;';
+setIcoTxt(t1,'pin',c.title,'sm');
+b.appendChild(t1);
     if(c.subLabel){const t2=mk('div','',c.subLabel);t2.style.cssText='font-size:.77rem;color:#9ee8ff;margin-top:2px;';b.appendChild(t2);}
     ae(b,'click',()=>{tap();pickCand(c);});box.appendChild(b);
   }
@@ -48,7 +101,7 @@ function ensureDelegBar(){
   const pnl=$('hostSettingsPanel');if(!pnl)return null;
   bar=mk('div','delegation-bar');bar.id='stageDelegationBar';
   bar.style.cssText='margin:0 0 10px;padding:8px 10px;border:2px solid #ffe600;border-radius:10px;background:rgba(15,23,42,.88);';
-  bar.innerHTML='<div id="stageRoleBadge" style="font-size:.84rem;font-weight:700;color:#ffe600;margin-bottom:6px;"></div><div id="ownerDelegateControls" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><label style="font-size:.8rem;color:#fff;">🎯ステージ指定権:</label><select id="pickerModeSelect" style="flex:1;min-width:150px;padding:5px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #00e5ff;"><option value="owner">① オーナー自身</option><option value="caught_random">② 前試合の被確保者ランダム</option><option value="manual">③ メンバーを指名</option></select><select id="manualPickerUidSelect" hidden style="flex:1;min-width:130px;padding:5px;border-radius:6px;background:#0f172a;color:#ffe600;border:1px solid #ffe600;"></select></div>';
+  bar.innerHTML=`<div id="stageRoleBadge" style="font-size:.84rem;font-weight:700;color:#ffe600;margin-bottom:6px;display:flex;flex-wrap:wrap;align-items:center;gap:4px;"></div><div id="ownerDelegateControls" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><label style="font-size:.8rem;color:#fff;display:inline-flex;align-items:center;gap:4px;">${iconHtml('pin','sm')}<span>ステージ指定権:</span></label><select id="pickerModeSelect" style="flex:1;min-width:150px;padding:5px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #00e5ff;"><option value="owner">① オーナー自身</option><option value="caught_random">② 前試合の被確保者ランダム</option><option value="manual">③ メンバーを指名</option></select><select id="manualPickerUidSelect" hidden style="flex:1;min-width:130px;padding:5px;border-radius:6px;background:#0f172a;color:#ffe600;border:1px solid #ffe600;"></select></div>`;
   pnl.prepend(bar);
   on('pickerModeSelect','change',async e=>{
     if(!curRm||!isRoomOwner(curRm))return;tap();
@@ -65,6 +118,7 @@ function ensureDelegBar(){
 
 export function initGateAndLobbyUI({onRoomSnapshot,onHostStartMatch}){
   bindAllAssets();
+  mountOptionsUI();
   const sN=LS.getItem('rgs_name')||'',sP=LS.getItem('rgs_photo')||'',pI=$('photoPreviewImg'),nI=$('playerNameInput'),cI=$('roomCodeInput');
   if(sN&&nI)nI.value=sN;
   selPhoto=(sP&&(sP.startsWith(JPG)||sP.startsWith('data:image/svg+xml')))?sP:makeDefaultAvatarSvg(sN||'P');
@@ -134,7 +188,7 @@ export function renderLobbyFromRoom(rm){
   hid('hostSettingsPanel',!canEd);hid('guestSettingsSummary',canEd);
   if(canEd){
     ensureDelegBar();
-    txt('stageRoleBadge',`👑 オーナー: ${ownNm} ／ 🎯 今回のステージ担当: ${pkNm}`);
+    renderRolePair($('stageRoleBadge'),ownNm,pkNm,'今回のステージ担当');
     hid('ownerDelegateControls',!isOwn);
     if(isOwn){
       const pm=rm.pickerMode||'owner',ms=$('manualPickerUidSelect');val('pickerModeSelect',pm);
@@ -152,19 +206,34 @@ export function renderLobbyFromRoom(rm){
     [['spawnMode',s.spawnMode||'random'],['outdoor',s.outdoorOnly===!1?'all':'outdoor'],['hpMode',''+(s.hpMode||2)],['cageEnabled',''+(s.cageEnabled!==!1)],['festivalDash',''+!!s.festivalDash]].forEach(([k,v])=>val(k+'Select',v));
     [['hideTimeWrap',md!=='hide'],['chaseCustomBox',md==='hide'],['spotCountWrap',md!=='escape'],['cageModeWrap',md!=='escape']].forEach(([i,b])=>hid(i,b));
   }else{
-    const mv=md==='hide'?'スマート1マス前進':'1マス前進＋連続ダッシュ＆道路横断';
-    $('guestSettingsSummary').innerHTML=`<div style="color:#ffe600;font-size:.82rem;margin-bottom:4px;">👑 オーナー: ${ownNm} ／ 🎯 ステージ担当: ${pkNm}</div><strong>${MN[md]||md}</strong>／半径:<strong>${s.radius||150}m</strong>／制限:<strong>${s.timeLimit||180}秒</strong><br>移動:${mv}`+(md==='escape'?`／ビーコン:<strong>${s.spotCount||3}個</strong>`:'');
+    const mv=md==='hide'?'スマート1マス前進':'1マス前進＋連続ダッシュ＆道路横断',gs=$('guestSettingsSummary');
+    if(gs){
+      gs.innerHTML='';
+      const hd=mk('div'),bd=mk('div');
+      hd.style.cssText='color:#ffe600;font-size:.82rem;margin-bottom:4px;display:flex;flex-wrap:wrap;align-items:center;gap:4px;';
+      renderRolePair(hd,ownNm,pkNm,'ステージ担当');
+      const mTag=mk('strong');mTag.style.cssText='display:inline-flex;align-items:center;gap:4px;';
+      setIcoTxt(mTag,MI[md]||'hide',MN[md]||md,'sm');
+      const info=mk('span','',` ／ 半径:${s.radius||150}m ／ 制限:${s.timeLimit||180}秒`+(md==='escape'?` ／ ビーコン:${s.spotCount||3}個`:''));
+      const mvRow=mk('div','',`移動: ${mv}`);mvRow.style.marginTop='2px';
+      bd.append(mTag,info,mvRow);gs.append(hd,bd);
+    }
   }
   const ul=$('lobbyPlayersList');
   if(ul){
     ul.innerHTML='';
     for(const p of ps){
-      const li=mk('li','player-item'),lf=mk('div'),im=mk('img');
-      const bg=(p.uid===rm.hostUid?' 👑':'')+(p.uid===pkUid&&p.uid!==rm.hostUid?' 🎯担当':'')+(p.online===!1?' (離席)':'');
-      const nm=mk('span','',(p.name||'PLAYER')+bg);
-      lf.style.cssText='display:flex;align-items:center';im.src=p.photo||makeDefaultAvatarSvg(p.name);lf.append(im,nm);
-      const ok=p.uid===rm.hostUid||p.uid===pkUid||!!p.ready,st=mk('span','',ok?'✅ OK':'⏳ 待機');
-      st.style.color=ok?'#00e676':'#ffe600';li.append(lf,st);ul.appendChild(li);
+      const li=mk('li','player-item'),lf=mk('div'),im=mk('img'),nm=mk('span','',(p.name||'PLAYER')+(p.online===!1?' (離席)':''));
+      lf.style.cssText='display:flex;align-items:center;gap:5px;flex-wrap:wrap;';
+      im.src=p.photo||makeDefaultAvatarSvg(p.name);
+      lf.append(im,nm);
+      if(p.uid===rm.hostUid){const b=mk('span','badge-yellow');setIcoTxt(b,'crown','OWNER','sm');lf.appendChild(b);}
+      if(p.uid===pkUid&&p.uid!==rm.hostUid){const b=mk('span','badge-yellow');setIcoTxt(b,'pin','担当','sm');lf.appendChild(b);}
+      const ok=p.uid===rm.hostUid||p.uid===pkUid||!!p.ready,st=mk('span');
+      st.style.cssText=`display:inline-flex;align-items:center;gap:4px;color:${ok?'#00e676':'#ffe600'}`;
+      setIcoTxt(st,ok?'check':'clock',ok?'OK':'待機','sm');
+      li.append(lf,st);
+      ul.appendChild(li);
     }
   }
   const os=$('oniSelect');
@@ -176,7 +245,9 @@ export function renderLobbyFromRoom(rm){
   const me=rm.players?.[uid],br=$('btnToggleReady'),bs=$('btnStartMatch'),rp=rm.reason?`【${rm.reason}】 `:'';
   hid('btnToggleReady',canEd);hid('btnStartMatch',!canEd);
   if(!canEd&&me&&br){
-    const r=!!me.ready;br.dataset.ready=''+r;br.textContent=r?'✅ 準備OK(解除)':'🙋 準備OK！';
+    const r=!!me.ready;
+br.dataset.ready=''+r;
+    if($('readyBtnText')){setSlotIcon($('readyBtnIcon'),r?'close':'check');txt('readyBtnText',r?'準備OK（解除）':'準備OK！');}else setIcoTxt(br,r?'close':'check',r?'準備OK（解除）':'準備OK！');
     br.className=r?'pb btn-dark btn-xl':'pb btn-lime btn-xl';
     txt('lobbyStatusMsg',rp+(r?`${pkNm}の開始待ち...`:'準備OKを押してね！'));
   }else if(canEd&&bs){
