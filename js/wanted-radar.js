@@ -1,5 +1,5 @@
 import{distMeters,latLngToXY}from'./wall-projector.js';
-import{playPopSfx}from'./ui-assets.js';
+import{playPopSfx,iconHtml}from'./ui-assets.js';
 
 export const FRAME_SKINS=['wanted','pirate','neon','comic'];
 export const pickRandomFrameSkin=()=>FRAME_SKINS[(Math.random()*FRAME_SKINS.length)|0];
@@ -47,8 +47,9 @@ export function renderWantedCards(el,playersObj={},oniUid=''){
     const stun=!isOut&&((p.stunUntil||0)>now||(p.exposedUntil||0)>now);
     card.className='wanted-card'+(isOut?' caught':'');
     const bg=document.createElement('div');
-    bg.style.cssText=`font:900 9px sans-serif;background:${stun?'#ff1744':'#111'};color:${stun?'#fff':'#ffe600'};padding:2px 4px;border-radius:4px;margin-bottom:4px`;
-    bg.textContent=caged?'🔒 CAGED':(isOut?'CAUGHT!!':(stun?'💥 STUN!!':(SKIN_TITLES[p.frameSkin]||'WANTED')));
+bg.style.cssText=`font:900 9px var(--f-ui,sans-serif);background:${stun?'#ff1744':'#111'};color:${stun?'#fff':'#ffe600'};padding:2px 4px;border-radius:4px;margin-bottom:4px;display:flex;align-items:center;justify-content:center;gap:3px`;
+if(caged||stun){bg.innerHTML=iconHtml(caged?'lock':'boom','sm')+'<span></span>';bg.lastChild.textContent=caged?'CAGED':'STUN!!';}
+else bg.textContent=isOut?'CAUGHT!!':(SKIN_TITLES[p.frameSkin]||'WANTED');
     const im=document.createElement('img');
     im.src=(p.photo&&(p.photo.startsWith('data:image/jpeg;base64,')||p.photo.startsWith('data:image/svg+xml')))?p.photo:makeDefaultAvatarSvg(p.name);
     im.alt=p.name||'player';
@@ -58,7 +59,8 @@ export function renderWantedCards(el,playersObj={},oniUid=''){
 }
 
 export class SonarRadar{
-  constructor(cv,cap){this.cv=cv;this.cap=cap;this.ctx=cv?cv.getContext('2d'):null;this.state=null;this.rafId=0;this.lastPulseAt=0;this.snapshot=[];this.heartbeatMode=!1;this.nearestDist=999;this.PULSE_MS=3500;}
+  constructor(cv,cap){this.cv=cv;this.cap=cap;this.ctx=cv?cv.getContext('2d'):null;this.state=null;this.rafId=0;this.lastPulseAt=0;this.snapshot=[];this.heartbeatMode=!1;this.nearestDist=999;this.PULSE_MS=3500;this.lastCapKey='';if(cap)cap.style.cssText='display:inline-flex;align-items:center;justify-content:center;gap:3px';}
+setCap(ic,tx){if(!this.cap)return;const k=`${ic}|${tx}`;if(this.lastCapKey===k)return;this.lastCapKey=k;if(ic){this.cap.innerHTML=iconHtml(ic,'sm')+'<span></span>';this.cap.lastChild.textContent=tx;}else this.cap.textContent=tx;}
   update(d){this.state=d;}
   start(){if(this.rafId)return;this.lastPulseAt=0;const lp=n=>{this.draw(n);this.rafId=requestAnimationFrame(lp);};this.rafId=requestAnimationFrame(lp);}
   stop(){if(this.rafId)cancelAnimationFrame(this.rafId);this.rafId=0;}
@@ -153,7 +155,8 @@ export class SonarRadar{
     ctx.strokeStyle=this.heartbeatMode?`rgba(255,23,68,${(1-Math.min(1,age*1.3))*.85})`:`rgba(0,229,255,${(1-Math.min(1,age*1.3))*.6})`;
     ctx.lineWidth=1.8;ctx.stroke();
 
-    const okV=v&&typeof v.lat==='number';
+    const lowFx=typeof document!=='undefined'&&document.body?.classList.contains('rgs-low-fx');
+const okV=v&&typeof v.lat==='number';
     const bcs=okV?this.collectBeacons(st,v,hdg):[],exps=okV?this.collectExposed(st,v,hdg,ep):[],oArc=okV?this.collectOniArc(st,v,hdg):null;
 
     for(const bc of bcs){
@@ -162,13 +165,12 @@ export class SonarRadar{
       else{
         const pl=bc.active?(.75+.25*Math.sin(now*.02)):1,tR=r+13.5,bR=r+4.5;
         ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*tR,cy+Math.sin(a)*tR);ctx.lineTo(cx+Math.cos(a-.14)*bR,cy+Math.sin(a-.14)*bR);ctx.lineTo(cx+Math.cos(a+.14)*bR,cy+Math.sin(a+.14)*bR);ctx.closePath();
-        ctx.fillStyle=bc.active?`rgba(255,230,0,${pl})`:'#00e5ff';ctx.shadowColor=bc.active?'#ffe600':'#00e5ff';ctx.shadowBlur=7;ctx.fill();ctx.shadowBlur=0;
-      }
-    }
-
-    if(this.heartbeatMode){
-      const bt=1+Math.sin(now*.018)*.12;
-      ctx.beginPath();ctx.arc(cx,cy,r*bt,0,Math.PI*2);ctx.strokeStyle='#ff1744';ctx.lineWidth=5;ctx.shadowColor='#ff1744';ctx.shadowBlur=13;ctx.stroke();ctx.shadowBlur=0;
+        ctx.fillStyle=bc.active?`rgba(255,230,0,${pl})`:'#00e5ff';if(!lowFx){ctx.shadowColor=bc.active?'#ffe600':'#00e5ff';ctx.shadowBlur=7;}ctx.fill();ctx.shadowBlur=0;
+}
+}
+if(this.heartbeatMode){
+const bt=1+Math.sin(now*.018)*.12;
+ctx.beginPath();ctx.arc(cx,cy,r*bt,0,Math.PI*2);ctx.strokeStyle='#ff1744';ctx.lineWidth=5;if(!lowFx){ctx.shadowColor='#ff1744';ctx.shadowBlur=13;}ctx.stroke();ctx.shadowBlur=0;
     }else{
       ctx.beginPath();
       for(let dg=0;dg<=360;dg+=4){
@@ -186,8 +188,8 @@ export class SonarRadar{
     }
 
     if(oArc){
-      const a=(oArc.rel-90)*P,pl=.78+.22*Math.sin(now*.025);
-      ctx.beginPath();ctx.arc(cx,cy,r-1,a-.42,a+.42);ctx.strokeStyle=`rgba(255,23,68,${pl})`;ctx.lineWidth=6.5;ctx.shadowColor='#ff1744';ctx.shadowBlur=14;ctx.stroke();
+const a=(oArc.rel-90)*P,pl=.78+.22*Math.sin(now*.025);
+ctx.beginPath();ctx.arc(cx,cy,r-1,a-.42,a+.42);ctx.strokeStyle=`rgba(255,23,68,${pl})`;ctx.lineWidth=6.5;if(!lowFx){ctx.shadowColor='#ff1744';ctx.shadowBlur=14;}ctx.stroke();
       ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*(r+5),cy+Math.sin(a)*(r+5));ctx.lineTo(cx+Math.cos(a-.22)*(r-8),cy+Math.sin(a-.22)*(r-8));ctx.lineTo(cx+Math.cos(a+.22)*(r-8),cy+Math.sin(a+.22)*(r-8));ctx.closePath();
       ctx.fillStyle='#ffe600';ctx.fill();ctx.shadowBlur=0;
     }
@@ -202,11 +204,11 @@ export class SonarRadar{
     ctx.restore();
 
     if(this.cap){
-      if(exps.length){const e0=exps[0];this.cap.textContent=`💥 露呈:${e0.nm} ${Math.round(e0.dist)}m (${e0.rem}s)`;this.cap.style.color='#ff1744';}
-      else if(oArc){this.cap.textContent=`🚨 鬼接近 ${Math.round(oArc.dist)}m！赤方向注意`;this.cap.style.color='#ff1744';}
-      else if(this.heartbeatMode){this.cap.textContent='💓 18m以内！周囲の壁を探せ';this.cap.style.color='#ff1744';}
-      else if(this.snapshot.length){const m=this.nearestDist<=32;this.cap.textContent=m?'⚡ 接近反応あり！':'📡 ソナー反応検知';this.cap.style.color=m?'#ffe600':'#00e676';}
-      else{const n=bcs.filter(b=>!b.cleared).length;this.cap.textContent=n?`🧭 ビーコン針:${n}基`:'SONAR: 反応なし';this.cap.style.color=n?'#00e5ff':'#38bdf8';}
+if(exps.length){const e0=exps[0];this.setCap('boom',`露呈:${e0.nm} ${Math.round(e0.dist)}m (${e0.rem}s)`);this.cap.style.color='#ff1744';}
+else if(oArc){this.setCap('warn',`鬼接近 ${Math.round(oArc.dist)}m！赤方向注意`);this.cap.style.color='#ff1744';}
+else if(this.heartbeatMode){this.setCap('oni','18m以内！周囲の壁を探せ');this.cap.style.color='#ff1744';}
+else if(this.snapshot.length){const m=this.nearestDist<=32;this.setCap(m?'bolt':'radar',m?'接近反応あり！':'ソナー反応検知');this.cap.style.color=m?'#ffe600':'#00e676';}
+else{const n=bcs.filter(b=>!b.cleared).length;this.setCap(n?'beacon':'',n?`ビーコン針:${n}基`:'SONAR: 反応なし');this.cap.style.color=n?'#00e5ff':'#38bdf8';}
     }
   }
 }
