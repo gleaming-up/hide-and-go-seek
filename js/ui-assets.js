@@ -77,5 +77,102 @@ export function bindAllAssets(r=document){if(!r||!r.querySelectorAll)return;
 r.querySelectorAll('[data-rgs-asset]').forEach(el=>{const k=el.getAttribute('data-rgs-asset');if(el.tagName==='IMG')applyAssetToImg(el,k);});
 bindAllIcons(r);
 }
-let ac=null;
-export function playPopSfx(kind='tap'){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!ac)ac=new C();if(ac.state==='suspended')ac.resume();const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.connect(g);g.connect(ac.destination);if(kind==='sonar'){o.type='sine';o.frequency.setValueAtTime(660,t);o.frequency.exponentialRampToValueAtTime(880,t+.14);g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.22);o.start(t);o.stop(t+.23);}else if(kind==='catch'||kind==='boom'){o.type='sawtooth';o.frequency.setValueAtTime(kind==='boom'?180:520,t);o.frequency.exponentialRampToValueAtTime(kind==='boom'?55:980,t+.25);g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.28);o.start(t);o.stop(t+.29);}else{o.type='triangle';o.frequency.setValueAtTime(440,t);o.frequency.exponentialRampToValueAtTime(620,t+.08);g.gain.setValueAtTime(.07,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.start(t);o.stop(t+.1);}}catch(_){}}
+const OPT_KEY='rgs_user_options_v1';
+export const OPTION_SCHEMA=[
+{key:'soundEnabled',type:'boolean',default:false,icon:'soundOn',offIcon:'soundOff',label:'サウンド（効果音・心音）',desc:'効果音と鬼接近時の心音を再生します（初期OFF）'},
+{key:'masterVolume',type:'range',default:70,min:0,max:100,step:5,unit:'%',icon:'soundOn',label:'マスター音量',desc:'サウンドON時の全体の音量を調整します'},
+{key:'vibrationEnabled',type:'boolean',default:true,icon:'vibrate',label:'バイブレーション',desc:'確保・爆発スタン・ビーコン解除時のみ短く振動します'},
+{key:'lowFxMode',type:'boolean',default:false,icon:'bolt',label:'軽量描画モード（省電力）',desc:'常時アニメーションを抑えスマホの発熱を防ぎます'}
+];
+const optDefs=Object.fromEntries(OPTION_SCHEMA.map(d=>[d.key,d]));
+const userOpts=Object.fromEntries(OPTION_SCHEMA.map(d=>[d.key,d.default]));
+const optSubs=new Set();
+function kIn(o,k){return Boolean(o)&&Object.prototype.hasOwnProperty.call(o,k);}
+function sanitizeOpt(k,v){const d=optDefs[k];
+if(!d)return undefined;
+if(d.type==='boolean')return Boolean(v);
+if(d.type==='range'){const n=Number(v);return Number.isFinite(n)?Math.max(d.min,Math.min(d.max,Math.round(n/d.step)*d.step)):d.default;}
+return d.default;
+}
+try{const raw=typeof localStorage!=='undefined'?localStorage.getItem(OPT_KEY):null;
+if(raw){const p=JSON.parse(raw);if(p&&typeof p==='object'){OPTION_SCHEMA.forEach(d=>{if(kIn(p,d.key))userOpts[d.key]=sanitizeOpt(d.key,p[d.key]);});}}
+}catch(_){}
+export function applyBodyOptionClasses(){if(typeof document!=='undefined'&&document.body)document.body.classList.toggle('rgs-low-fx',Boolean(userOpts.lowFxMode));}
+if(typeof document!=='undefined'){if(document.body)applyBodyOptionClasses();else document.addEventListener('DOMContentLoaded',applyBodyOptionClasses,{once:true});}
+export function getUserOptions(){return {...userOpts};}
+export function getOption(k){return kIn(userOpts,k)?userOpts[k]:undefined;}
+export function onOptionChange(fn){if(typeof fn!=='function')return()=>{};optSubs.add(fn);return()=>optSubs.delete(fn);}
+let ac=null,visBound=false;
+function bindAudioVis(){if(visBound||typeof document==='undefined')return;
+visBound=true;
+document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden){if(ac.state==='running')ac.suspend().catch(()=>{});}else if(userOpts.soundEnabled&&ac.state==='suspended'){ac.resume().catch(()=>{});}});
+}
+function volScale(){return(!userOpts.soundEnabled||userOpts.masterVolume<=0)?0:Math.max(0,Math.min(1,userOpts.masterVolume/100));}
+function ensureAc(){const C=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext);
+if(!C)return null;
+if(!ac){ac=new C();bindAudioVis();}
+if(ac.state==='suspended'&&(typeof document==='undefined'||!document.hidden))ac.resume().catch(()=>{});
+return ac;
+}
+export function unlockAudioFromGesture(playTest=false){if(!userOpts.soundEnabled)return;
+try{const c=ensureAc();if(!c)return;if(playTest)playPopSfx('clear');}catch(_){}
+}
+export function triggerHaptic(kind='tap'){if(!userOpts.vibrationEnabled)return;
+try{if(typeof navigator==='undefined'||typeof navigator.vibrate!=='function')return;
+const pat=kind==='catch'?[45,30,65]:kind==='boom'?[70,35,70]:(kind==='beacon'||kind==='clear')?[25,25,45]:kind==='rescue'?[30,25,30]:14;
+navigator.vibrate(pat);
+}catch(_){}
+}
+export function setOption(k,val,{fromUserGesture=false}={}){if(!kIn(optDefs,k))return getUserOptions();
+const nv=sanitizeOpt(k,val);
+userOpts[k]=nv;
+try{if(typeof localStorage!=='undefined')localStorage.setItem(OPT_KEY,JSON.stringify(userOpts));}catch(_){}
+applyBodyOptionClasses();
+if(k==='soundEnabled'){if(nv&&fromUserGesture)unlockAudioFromGesture(true);else if(!nv&&ac&&ac.state==='running')ac.suspend().catch(()=>{});}
+if(k==='masterVolume'&&nv>0&&userOpts.soundEnabled&&fromUserGesture)unlockAudioFromGesture(false);
+if(k==='vibrationEnabled'&&nv&&fromUserGesture)triggerHaptic('tap');
+const snap=getUserOptions();
+optSubs.forEach(fn=>{try{fn(snap,k,nv);}catch(_){}});
+return snap;
+}
+export function playPopSfx(kind='tap'){const vs=volScale();
+if(vs<=0)return;
+try{const c=ensureAc();if(!c)return;
+const t=c.currentTime,o=c.createOscillator(),g=c.createGain();
+o.connect(g);g.connect(c.destination);
+if(kind==='sonar'){o.type='sine';o.frequency.setValueAtTime(660,t);o.frequency.exponentialRampToValueAtTime(880,t+.14);g.gain.setValueAtTime(.11*vs,t);g.gain.exponentialRampToValueAtTime(.0008,t+.22);o.start(t);o.stop(t+.23);
+}else if(kind==='catch'||kind==='boom'){o.type='sawtooth';o.frequency.setValueAtTime(kind==='boom'?180:520,t);o.frequency.exponentialRampToValueAtTime(kind==='boom'?55:980,t+.25);g.gain.setValueAtTime(.18*vs,t);g.gain.exponentialRampToValueAtTime(.0008,t+.28);o.start(t);o.stop(t+.29);
+}else if(kind==='clear'||kind==='rescue'){o.type='triangle';o.frequency.setValueAtTime(523,t);o.frequency.setValueAtTime(659,t+.07);o.frequency.exponentialRampToValueAtTime(880,t+.18);g.gain.setValueAtTime(.13*vs,t);g.gain.exponentialRampToValueAtTime(.0008,t+.22);o.start(t);o.stop(t+.23);
+}else if(kind==='alert'){o.type='square';o.frequency.setValueAtTime(340,t);o.frequency.setValueAtTime(260,t+.09);g.gain.setValueAtTime(.1*vs,t);g.gain.exponentialRampToValueAtTime(.0008,t+.18);o.start(t);o.stop(t+.19);
+}else{o.type='triangle';o.frequency.setValueAtTime(440,t);o.frequency.exponentialRampToValueAtTime(620,t+.08);g.gain.setValueAtTime(.09*vs,t);g.gain.exponentialRampToValueAtTime(.0008,t+.09);o.start(t);o.stop(t+.1);}
+}catch(_){}
+}
+export function playHeartbeatPulse(intensity=.5){const vs=volScale();
+if(vs<=0)return;
+try{const c=ensureAc();if(!c)return;
+const lv=Math.max(.15,Math.min(1,Number(intensity)||.5))*vs,t=c.currentTime;
+[[0,92,44,.26],[.12,78,38,.2]].forEach(([dt,f1,f2,amp])=>{const o=c.createOscillator(),g=c.createGain();
+o.type='sine';o.frequency.setValueAtTime(f1,t+dt);o.frequency.exponentialRampToValueAtTime(f2,t+dt+.11);
+g.gain.setValueAtTime(Math.max(.002,amp*lv),t+dt);g.gain.exponentialRampToValueAtTime(.0008,t+dt+.12);
+o.connect(g);g.connect(c.destination);o.start(t+dt);o.stop(t+dt+.13);});
+}catch(_){}
+}
+let cfmRes=null;
+export function askCustomConfirm({title='確認',message='',okLabel='実行する',cancelLabel='キャンセル',danger=false}={}){if(typeof document==='undefined')return Promise.resolve(false);
+let m=document.getElementById('confirmModal');
+if(!m){m=document.createElement('section');m.id='confirmModal';m.className='sm rgs-confirm-modal';m.hidden=true;
+m.innerHTML=`<div class='pc rgs-confirm-card' data-no-svtap='1'><div class='lobby-header'><span class='badge-yellow' id='confirmTitle'></span></div><p class='rgs-confirm-msg' id='confirmMsg'></p><div class='rgs-confirm-actions'><button type='button' class='pb btn-dark' id='confirmCancelBtn'></button><button type='button' class='pb btn-red' id='confirmOkBtn'></button></div></div>`;
+document.body.appendChild(m);}
+const tEl=document.getElementById('confirmTitle'),mEl=document.getElementById('confirmMsg'),okB=document.getElementById('confirmOkBtn'),ngB=document.getElementById('confirmCancelBtn');
+if(cfmRes){const prev=cfmRes;cfmRes=null;prev(false);}
+if(tEl){tEl.innerHTML=iconHtml('warn','sm')+'<span></span>';tEl.lastChild.textContent=String(title||'確認');}
+if(mEl)mEl.textContent=String(message||'');
+if(ngB){ngB.innerHTML=iconHtml('close','sm')+'<span></span>';ngB.lastChild.textContent=String(cancelLabel||'キャンセル');}
+if(okB){okB.className='pb '+(danger?'btn-red':'btn-yellow');okB.innerHTML=iconHtml('check','sm')+'<span></span>';okB.lastChild.textContent=String(okLabel||'OK');}
+m.hidden=false;
+return new Promise(res=>{cfmRes=res;
+const done=v=>{if(cfmRes!==res)return;cfmRes=null;m.hidden=true;playPopSfx('tap');res(v);};
+if(okB)okB.onclick=()=>done(true);
+if(ngB)ngB.onclick=()=>done(false);
+});
+}
