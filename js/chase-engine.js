@@ -1,4 +1,4 @@
-import{playPopSfx as sfx}from'./ui-assets.js';
+import{playPopSfx as sfx,iconHtml,triggerHaptic}from'./ui-assets.js';
 import{distMeters as dM,xyToLatLng as x2l}from'./wall-projector.js';
 import{stepDashForward,findConnectedSpawnPano,pickFarthestOuterNodes,setMovementLocked,findCrossRoadCandidate,crossRoadToOpposite,getCrossRoadCooldownMs,warpPanorama,getDefaultZoom}from'./streetview.js';
 import*as SY from'./sync.js';
@@ -14,6 +14,8 @@ let brg=null,oniCdAt=0,holdId='',locProg=0,lastSyncAt=0,lastTag=0,lastBm=0,holdL
 let prevRound=-1,prevSt='',prevCg=!1,prevOni='',cageWarped=!1;
 const gRm=()=>brg?.getRoom?.(),gPs=()=>brg?.getPose?.(),gWalls=()=>brg?.getWalls?.()||[],cut=(k,m)=>brg?.showCutin?.(k,m);
 const isStun=(p,nw=Date.now())=>Boolean(p&&+(p.stunUntil||0)>nw);
+const setIcoEl=(id,ic,tx,sz='sm')=>{const e=typeof id==='string'?$(id):id;if(!e)return;e.innerHTML=iconHtml(ic,sz)+'<span></span>';e.lastChild.textContent=tx;};
+const setSpanTxt=(btnId,spanId,ic,tx,sz='sm')=>{const sp=spanId?$(spanId):null;if(sp){sp.textContent=tx;return;}const b=$(btnId),s=b?.querySelector('span:last-child');if(s&&b.children.length>=2)s.textContent=tx;else setIcoEl(b,ic,tx,sz);};
 
 export function resetChaseLocalState(){
   WM.cancelWarioMinigame();CC.clearLocalFootprints();CC.stopThreatEffects();
@@ -25,7 +27,7 @@ function ensureCenterPopup(){
   let bx=$('beaconHoldCenterPopup');if(bx)return bx;
   bx=mk('div','beacon-center-popup');bx.id='beaconHoldCenterPopup';bx.hidden=!0;bx.setAttribute('data-no-svtap','1');
   bx.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:48;width:min(320px,88vw);padding:14px 16px;border-radius:18px;background:rgba(9,13,26,.94);border:3px solid #00e5ff;box-shadow:0 12px 32px rgba(0,0,0,.75),0 0 20px rgba(0,229,255,.35);text-align:center;user-select:none;-webkit-user-select:none;touch-action:none';
-  bx.innerHTML='<div id="bcPopTitle" style="font:900 15px sans-serif;color:#ffe600;margin-bottom:6px">📡 ビーコン到着！</div><div style="width:100%;height:18px;background:#1e293b;border-radius:99px;overflow:hidden;border:2px solid #000;margin-bottom:8px"><div id="bcPopBar" style="width:0%;height:100%;background:linear-gradient(90deg,#00e5ff,#00e676);transition:width .09s linear"></div></div><div id="bcPopSub" style="font:800 13px sans-serif;color:#e2e8f0;margin-bottom:10px">10秒長押しでロック解除へ！</div><button id="btnCenterHoldBeacon" type="button" class="pb btn-cyan btn-xl" style="width:100%;padding:14px 10px;font-size:16px;touch-action:none">⚡ 長押しでビーコン解除！</button>';
+  bx.innerHTML=`<div id="bcPopTitle" style="font:900 15px var(--f-ui);color:#ffe600;margin-bottom:6px;display:flex;align-items:center;justify-content:center;gap:6px">${iconHtml('beacon','sm')}<span id="bcPopTitleTxt">ビーコン到着！</span></div><div style="width:100%;height:18px;background:#1e293b;border-radius:99px;overflow:hidden;border:2px solid #000;margin-bottom:8px"><div id="bcPopBar" style="width:0%;height:100%;background:linear-gradient(90deg,#00e5ff,#00e676);transition:width .09s linear"></div></div><div id="bcPopSub" style="font:800 13px var(--f-ui);color:#e2e8f0;margin-bottom:10px">10秒長押しでロック解除へ！</div><button id="btnCenterHoldBeacon" type="button" class="pb btn-cyan btn-xl" style="width:100%;padding:14px 10px;font-size:16px;touch-action:none">${iconHtml('bolt','sm')}<span id="bcHoldBtnTxt">長押しでビーコン解除！</span></button>`;
   document.body.appendChild(bx);
   $('btnCenterHoldBeacon')?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();startHoldBeacon();});
   return bx;
@@ -41,7 +43,8 @@ function ensureVictimBanner(){
 function ensureCrossBtn(){
   let b=$('btnCrossRoad');if(b)return b;
   const db=$('btnDashSkill');if(!db?.parentElement)return null;
-  b=mk('button','pb btn-yellow btn-sm','🚸 道路を渡る');b.id='btnCrossRoad';b.type='button';b.hidden=!0;b.setAttribute('data-no-svtap','1');
+  b=mk('button','pb btn-yellow btn-sm');
+  setIcoEl(b,'road','道路を渡る','sm');b.id='btnCrossRoad';b.type='button';b.hidden=!0;b.setAttribute('data-no-svtap','1');
   db.insertAdjacentElement('afterend',b);
   b.addEventListener('click',()=>{
     const rm=gRm(),me=rm?.players?.[myId()];if(!rm||!me||me.state==='caged'||isStun(me))return;
@@ -67,13 +70,17 @@ export async function hostInitChaseRound(rm,sp,oniUid=''){
 }
 
 async function execTag(rm,tg){
-  const now=Date.now();if(!rm||!tg||now-lastTag<1400)return;lastTag=now;sfx('catch');
+  const now=Date.now();
+if(!rm||!tg||now-lastTag<1400)return;
+lastTag=now;
+sfx('catch');
+triggerHaptic('catch');
   const md=rm.mode||'escape',s=rm.settings||{},uid=myId();
   if(md==='baton'){
     cut('cutinCatch',`${tg.name} に鬼バトン交代!!`);
     await pPF(uid,{role:'runner',boostUntil:now+3500,immuneUntil:now+4e3});
     await pPF(tg.uid,{role:'oni',immuneUntil:now+4e3});
-    await pRF({oniUid:tg.uid,reason:`🔥 ${tg.name} が鬼に交代！`});
+    await pRF({oniUid:tg.uid,reason:`${tg.name} が鬼に交代！`});
     return;
   }
   const hpM=+(s.hpMode||2),cHp=+(tg.hp||hpM);
@@ -107,8 +114,11 @@ const nearCg=(rm,p)=>{
 };
 
 async function rescue(rm,al){
-  const me=rm?.players?.[myId()];if(!rm||!al||!me||me.role==='oni'||me.state==='caged'||isStun(me))return;
-  sfx('tap');cut('iconCage',`${al.name} を檻から救出!!`);
+  const me=rm?.players?.[myId()];
+if(!rm||!al||!me||me.role==='oni'||me.state==='caged'||isStun(me))return;
+  sfx('rescue');
+triggerHaptic('rescue');
+cut('iconCage',`${al.name} を檻から救出!!`);
   const s=rm.settings||{},now=Date.now(),sp=await findConnectedSpawnPano(al.cageLat||s.centerLat||35.6329,al.cageLng||s.centerLng||139.8804,85,s.outdoorOnly!==!1,!1);
   await pPF(al.uid,{state:'normal',hp:+(s.hpMode||2),boostUntil:now+3500,immuneUntil:now+3500,...(sp.ok&&sp.seed?{lat:sp.seed.lat,lng:sp.seed.lng,pano:sp.seed.pano}:{})});
 }
@@ -125,14 +135,18 @@ function launchMinigame(rm,sp,me){
   WM.startRandomWarioMinigame({
     onWin:async()=>{
       CC.stopThreatEffects();
+      sfx('clear');
+      triggerHaptic('beacon');
       await uSP(tid,{progress:100,cleared:!0,clearedBy:uid});
-      cut('cutinCatch','📡 BEACON CLEAR!!');
+      cut('cutinCatch','BEACON CLEAR!!');
     },
     onFail:async gt=>{
       CC.stopThreatEffects();
+      sfx('boom');
+      triggerHaptic('boom');
       const ps=gPs()||{lat:sp.lat,lng:sp.lng},drp=Math.max(0,Math.round((rm.spots?.[tid]?.progress||95)-25));
       setMovementLocked(!0);
-      cut('cutinBoom','💥 BOOM!! 15秒スタン＆鬼に位置露呈!!');
+      cut('cutinBoom','BOOM!! 15秒スタン＆鬼に位置露呈!!');
       await Promise.all([uSP(tid,{progress:drp,cleared:!1}),SY.emitBoomAlert({lat:ps.lat,lng:ps.lng,byName:me.name||'RUNNER',gameType:gt,stunMs:15e3})]);
     }
   });
@@ -148,8 +162,15 @@ function stepHoldLoop(){
   if(!spec)setMovementLocked(!!(stun||caged));
 
   const vb=ensureVictimBanner();
-  if(caged){vb.hidden=!1;vb.style.background='rgba(30,41,59,.95)';vb.textContent='🔒 檻に収容中（移動ロック）— 仲間の救出を待て！';}
-  else if(stun){const rs=Math.max(1,Math.ceil((+(me.stunUntil||0)-now)/1e3));vb.hidden=!1;vb.style.background='rgba(185,28,28,.95)';vb.textContent=`💥 爆発スタン中！あと ${rs}秒 移動不可（鬼に位置露呈中）`;}
+  if(caged){vb.hidden=!1;
+vb.style.background='rgba(30,41,59,.95)';
+setIcoEl(vb,'lock',' 檻に収容中（移動ロック）— 仲間の救出を待て！','sm');
+}
+  else if(stun){const rs=Math.max(1,Math.ceil((+(me.stunUntil||0)-now)/1e3));
+vb.hidden=!1;
+vb.style.background='rgba(185,28,28,.95)';
+setIcoEl(vb,'boom',` 爆発スタン中！あと ${rs}秒 移動不可（鬼に位置露呈中）`,'sm');
+}
   else vb.hidden=!0;
 
   const oni=rm.players?.[rm.oniUid],oDist=(!isO&&pose&&oni&&typeof oni.lat==='number')?dM(pose.lat,pose.lng,oni.lat,oni.lng):999;
@@ -181,24 +202,39 @@ function updProx(rm,pose){
     else{
       const wl=gWalls(),cd=findCrossRoadCandidate((a1,o1,a2,o2)=>CC.hasLineOfSight(a1,o1,a2,o2,wl));
       if(!cd)xb.hidden=!0;
-      else{const cr=Math.ceil(getCrossRoadCooldownMs()/1e3);xb.hidden=!1;xb.disabled=cr>0;xb.textContent=cr>0?`🚸 横断CT ${cr}s`:`🚸 道路を渡る(${cd.dist}m)`;}
+      else{const cr=Math.ceil(getCrossRoadCooldownMs()/1e3);
+xb.hidden=!1;
+xb.disabled=cr>0;
+setIcoEl(xb,'road',cr>0?`横断CT ${cr}s`:`道路を渡る(${cd.dist}m)`,'sm');
+}
     }
   }
 
   if(isO){
-    hid('btnHoldSpot',!0);hid('btnRescueAlly',!0);hid('beaconHoldCenterPopup',!0);
+    hid('btnHoldSpot',!0);
+hid('btnRescueAlly',!0);
+hid('beaconHoldCenterPopup',!0);
     const hit=CC.findCatchableTarget(rm,pose,gWalls());
-    if(hit?.auto){hid('btnGiantCatch',!0);execTag(rm,hit.target);}
-    else{hid('btnGiantCatch',!hit);if(hit)txt('btnGiantCatch',`💥 CATCH!! ${hit.target.name} (${hit.dist.toFixed(1)}m)`);}
+    if(hit?.auto){hid('btnGiantCatch',!0);
+execTag(rm,hit.target);
+}
+    else{hid('btnGiantCatch',!hit);
+if(hit)setSpanTxt('btnGiantCatch',null,'boom',`CATCH!! ${hit.target.name} (${hit.dist.toFixed(1)}m)`,'lg');
+}
     return;
   }
 
   hid('btnGiantCatch',!0);
-  if(!me||cg||caged||stun||WM.isWarioActive()){hid('btnHoldSpot',!0);hid('btnRescueAlly',!0);hid('beaconHoldCenterPopup',!0);return;}
+  if(!me||cg||caged||stun||WM.isWarioActive()){hid('btnHoldSpot',!0);
+hid('btnRescueAlly',!0);
+hid('beaconHoldCenterPopup',!0);
+return;
+}
 
   const nb=nearBc(rm,pose),na=nearCg(rm,pose);
-  hid('btnHoldSpot',!0);hid('btnRescueAlly',!na);
-  if(na)txt('btnRescueAlly',`🗝️ ${na.p.name} を救出！`);
+  hid('btnHoldSpot',!0);
+hid('btnRescueAlly',!na);
+  if(na){const rb=$('btnRescueAlly'),rs=rb?.querySelector('span:last-child');if(rs)rs.textContent=`${na.p.name} を救出！`;else setIcoEl(rb,'cage',`${na.p.name} を救出！`,'sm');}
 
   const pop=ensureCenterPopup();
   if(!nb)pop.hidden=!0;
@@ -207,9 +243,11 @@ function updProx(rm,pose){
     const pct=holdId===nb.sp.id?Math.min(100,locProg):+(nb.sp.progress||0),remS=Math.max(0,(100-pct)/10).toFixed(1);
     const bar=$('bcPopBar'),btn=$('btnCenterHoldBeacon'),holding=holdId===nb.sp.id;
     if(bar)bar.style.width=`${pct.toFixed(0)}%`;
-    txt('bcPopTitle',`📡 ビーコン解除 (${pct.toFixed(0)}%)`);
+    setSpanTxt('bcPopTitle','bcPopTitleTxt','beacon',`ビーコン解除 (${pct.toFixed(0)}%)`,'sm');
     txt('bcPopSub',holding?`そのまま押し続けろ！残り ${remS}秒`:`あと ${remS}秒の長押し＋ミニゲームで解除！`);
-    if(btn){btn.className=holding?'pb btn-lime btn-xl':'pb btn-cyan btn-xl';btn.textContent=holding?'⚡ チャージ中…指を離すな！':'⚡ 長押しでビーコン解除！(10秒)';}
+    if(btn){btn.className=holding?'pb btn-lime btn-xl':'pb btn-cyan btn-xl';
+setSpanTxt('btnCenterHoldBeacon','bcHoldBtnTxt','bolt',holding?'チャージ中…指を離すな！':'長押しでビーコン解除！(10秒)','sm');
+}
   }
 }
 
@@ -221,31 +259,62 @@ export function onChaseRoomUpdate(rm){
 
   if(me){
     const curSt=me.state||'normal',curCg=!!(me.caught||curSt==='caught');
-    if(md==='baton'&&rm.oniUid&&prevOni&&rm.oniUid!==prevOni&&rm.oniUid===uid){sfx('catch');cut('cutinCatch','🔥 鬼バトンを受けた！！タッチで押し付けろ！');}
+    if(md==='baton'&&rm.oniUid&&prevOni&&rm.oniUid!==prevOni&&rm.oniUid===uid){sfx('catch');
+triggerHaptic('catch');
+cut('cutinCatch','鬼バトンを受けた！！タッチで押し付けろ！');
+}
     prevOni=rm.oniUid||'';
     if(!isO){
-      if(curCg&&!prevCg){WM.cancelWarioMinigame();holdId='';CC.stopThreatEffects();sfx('catch');cut('cutinCatch','🚨 確保された！！鬼視点の観戦へ移行');}
+      if(curCg&&!prevCg){WM.cancelWarioMinigame();
+holdId='';
+CC.stopThreatEffects();
+sfx('catch');
+triggerHaptic('catch');
+cut('cutinCatch','確保された！！鬼視点の観戦へ移行');
+}
       else if(curSt==='caged'&&prevSt!=='caged'){
-        WM.cancelWarioMinigame();holdId='';CC.stopThreatEffects();setMovementLocked(!0);sfx('catch');
-        cut('iconCage','🔒 檻に捕まった！！仲間の救出を待て！');
-        if(!cageWarped&&typeof me.cageLat==='number'&&typeof me.cageLng==='number'){cageWarped=!0;warpPanorama({lat:me.cageLat,lng:me.cageLng,hdg:me.hdg||0,pit:0,zoom:getDefaultZoom()});}
-      }else if(curSt==='injured'&&prevSt!=='injured'){sfx('catch');cut('cutinCatch','⚡ 負傷した！！加速ブーストで逃げ切れ！');}
-      else if(curSt==='normal'&&prevSt==='caged'){cageWarped=!1;setMovementLocked(!1);sfx('tap');cut('iconCage','🗝️ 仲間に救出された！！ダッシュで離脱せよ！');}
+        WM.cancelWarioMinigame();
+holdId='';
+CC.stopThreatEffects();
+setMovementLocked(!0);
+sfx('catch');
+triggerHaptic('catch');
+        cut('iconCage','檻に捕まった！！仲間の救出を待て！');
+        if(!cageWarped&&typeof me.cageLat==='number'&&typeof me.cageLng==='number'){cageWarped=!0;
+warpPanorama({lat:me.cageLat,lng:me.cageLng,hdg:me.hdg||0,pit:0,zoom:getDefaultZoom()});
+}
+      }else if(curSt==='injured'&&prevSt!=='injured'){sfx('catch');
+triggerHaptic('catch');
+cut('cutinCatch','負傷した！！加速ブーストで逃げ切れ！');
+}
+      else if(curSt==='normal'&&prevSt==='caged'){cageWarped=!1;
+setMovementLocked(!1);
+sfx('rescue');
+triggerHaptic('rescue');
+cut('iconCage','仲間に救出された！！ダッシュで離脱せよ！');
+}
     }
-    prevSt=curSt;prevCg=curCg;
+    prevSt=curSt;
+prevCg=curCg;
   }
 
   const sb=$('btnToggleStealth');
-  if(me&&sb){sb.textContent=me.stealth?'🐾 歩き(足跡ゼロ)':'🏃 走り(足跡ON)';sb.className=me.stealth?'pb btn-dark btn-sm':'pb btn-cyan btn-sm';}
+  if(me&&sb){const ic=sb.querySelector('[data-rgs-icon]');if(ic){ic.innerHTML='';ic.insertAdjacentHTML('afterbegin',iconHtml(me.stealth?'hide':'runner','sm'));if(ic.firstChild)ic.replaceWith(ic.firstChild);}setSpanTxt('btnToggleStealth','stealthBtnText',me.stealth?'hide':'runner',me.stealth?'歩き(足跡ゼロ)':'走り(足跡ON)','sm');
+sb.className=me.stealth?'pb btn-dark btn-sm':'pb btn-cyan btn-sm';
+}
 
   if(md==='escape'){
     const sps=vals(rm.spots||{}),clr=sps.filter(x=>x?.cleared).length,stun=isStun(me,now);
-    const msg=me?.state==='caged'?'🔒 檻収容中(移動不可)':(stun?`💥 スタン露呈中(${Math.ceil((me.stunUntil-now)/1e3)}s)`:(me?.state==='injured'?'⚡ 負傷中！次で確保':(isO?'コンパス針と爆発露呈を追いCATCH!!':'ビーコンに近づき中央10秒長押し！')));
-    txt('hudSubStatus',`📡 ビーコン ${clr}/${sps.length||s.spotCount||3} ｜ ${msg}`);
-  }else txt('hudSubStatus',isO?'🔥 CATCH!!で鬼を押し付けろ！':`🔥 鬼:${rm.players?.[rm.oniUid]?.name||'鬼'}(終了時逃走で勝)`);
+    const msg=me?.state==='caged'?'檻収容中(移動不可)':(stun?`スタン露呈中(${Math.ceil((me.stunUntil-now)/1e3)}s)`:(me?.state==='injured'?'負傷中！次で確保':(isO?'コンパス針と爆発露呈を追いCATCH!!':'ビーコンに近づき中央10秒長押し！')));
+    setIcoEl('hudSubStatus','beacon',` ビーコン ${clr}/${sps.length||s.spotCount||3} ｜ ${msg}`,'sm');
+  }else setIcoEl('hudSubStatus','baton',isO?' CATCH!!で鬼を押し付けろ！':` 鬼:${rm.players?.[rm.oniUid]?.name||'鬼'}(終了時逃走で勝)`,'sm');
 
   for(const bm of vals(rm.booms||{})){
-    if(bm&&bm.firedAt>lastBm&&(now-bm.firedAt)<15e3){lastBm=bm.firedAt;if(isO){sfx('boom');cut('cutinBoom',`💥 ${bm.byName} 爆発！15秒位置完全露呈!!`);}}
+    if(bm&&bm.firedAt>lastBm&&(now-bm.firedAt)<15e3){lastBm=bm.firedAt;
+if(isO){sfx('boom');
+triggerHaptic('boom');
+cut('cutinBoom',`${bm.byName} 爆発！15秒位置完全露呈!!`);
+}}
   }
   const p=gPs();if(p)updProx(rm,p);
 }
@@ -257,9 +326,17 @@ export function onChaseTick(rm,remMs,canJudge){
   if(!rm)return;
   const uid=myId(),me=rm.players?.[uid],isO=uid===rm.oniUid,s=rm.settings||{},now=Date.now(),stun=isStun(me,now),caged=me?.state==='caged',db=$('btnDashSkill');
   if(db&&me){
-    if(s.festivalDash){db.disabled=caged||stun;db.textContent='🎉 5マス連続ダッシュ';}
-    else if(isO){const lf=Math.max(0,Math.ceil((oniCdAt-now)/1e3));db.disabled=lf>0;db.textContent=lf>0?`⚡ CT ${lf}s`:'⚡ 鬼ダッシュ';}
-    else{const dl=+(me.dashLeft??3);db.disabled=dl<=0||caged||stun;db.textContent=`⚡ ダッシュ(残${dl})`;}
+    if(s.festivalDash){db.disabled=caged||stun;
+setSpanTxt('btnDashSkill','dashBtnText','bolt','5マス連続ダッシュ','sm');
+}
+    else if(isO){const lf=Math.max(0,Math.ceil((oniCdAt-now)/1e3));
+db.disabled=lf>0;
+setSpanTxt('btnDashSkill','dashBtnText','bolt',lf>0?`CT ${lf}s`:'鬼ダッシュ','sm');
+}
+    else{const dl=+(me.dashLeft??3);
+db.disabled=dl<=0||caged||stun;
+setSpanTxt('btnDashSkill','dashBtnText','bolt',`ダッシュ(残${dl})`,'sm');
+}
   }
   if(canJudge&&rm.status==='playing'){
     const md=rm.mode||'escape',ps=vals(rm.players||{}).filter(p=>p&&p.uid);
